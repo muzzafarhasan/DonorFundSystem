@@ -1,7 +1,7 @@
 {
-  "name": "Donation POS — Offline Till & Receipts",
+  "name": "Masjid Donation POS — Offline Till & Receipts",
   "short_name": "DonationPOS",
-  "description": "Offline-first donation collection POS with till register, Z-reports and 58mm/80mm thermal receipts.",
+  "description": "Offline-first Donation Collection POS with Till Register, Z-reports and 58mm/80mm Thermal receipts.",
   "id": "./index.html",
   "start_url": "./index.html",
   "scope": "./",
@@ -9,9 +9,17 @@
   "orientation": "any",
   "background_color": "#0b3d2e",
   "theme_color": "#0b3d2e",
+  "prefer_related_applications": false,
   "categories": ["finance", "productivity", "utilities"],
   "icons": [
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+    { "src": "icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "maskable" },
+    { "src": "icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Quick Donate", "short_name": "Donate", "url": "./index.html#/donate", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Till Register", "short_name": "Till", "url": "./index.html#/till", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Donations", "short_name": "Receipts", "url": "./index.html#/donations", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
   ]
 }
