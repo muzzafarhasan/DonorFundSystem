@@ -1,6 +1,6 @@
 {
   "name": "Masjid Donation POS — Offline Till & Receipts",
-  "short_name": "DonationPOS",
+  "short_name": "Masjid POS",
   "description": "Offline-first Donation Collection POS with Till Register, Z-reports and 58mm/80mm Thermal receipts.",
   "id": "./index.html",
   "start_url": "./index.html",
