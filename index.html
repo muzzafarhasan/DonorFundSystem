@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3d2e">
+<meta name="description" content="Offline-first donation collection POS with till register and thermal receipts.">
+<title>Donation POS — Offline</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon.svg">
+<style>
+:root{
+  --ink:#14100c; --ink-2:#2a231c; --muted:#6b5f52;
+  --paper:#f7f1e3; --paper-2:#efe6d2; --paper-3:#e4d8bf; --card:#fffdf7;
+  --green:#0b3d2e; --green-2:#12563f; --green-3:#1c7a55; --acid:#84cc16;
+  --amber:#f59e0b; --red:#dc2626; --blue:#2563eb; --magenta:#db2777;
+  --line:#d8cbb0; --scrim:rgba(12,20,16,.62);
+  --receipt-cols:32; --receipt-print-width:48mm; --thermal-width:58mm;
+  --shadow:0 10px 30px rgba(20,16,12,.14);
+  --r:14px;
+}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--green-3) var(--paper-2)}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:var(--paper-2)}
+*::-webkit-scrollbar-thumb{background:linear-gradient(var(--green-3),var(--green));border-radius:8px;border:2px solid var(--paper-2)}
+*::-webkit-scrollbar-thumb:hover{background:var(--green-2)}
+html,body{margin:0;height:100%}
+body{
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  color:var(--ink);background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(132,204,22,.16), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(245,158,11,.14), transparent 55%),
+    linear-gradient(160deg,#f8f3e7 0%,#f1e8d4 55%,#eadfc6 100%);
+  -webkit-tap-highlight-color:transparent;
+}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:multiply;
+  background-image:repeating-linear-gradient(0deg,rgba(20,16,12,.03) 0 1px,transparent 1px 3px);}
+button,input,select,textarea{font:inherit}
+a{color:var(--green-2)}
+.shell{display:grid;grid-template-columns:248px 1fr;grid-template-rows:auto 1fr auto;min-height:100vh}
+header.top{
+  grid-column:1/-1;position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:.75rem;
+  padding:.65rem 1rem;color:var(--paper);
+  background:linear-gradient(120deg,#07271d,#0b3d2e 45%,#12563f);
+  border-bottom:3px solid var(--amber);box-shadow:0 8px 24px rgba(7,39,29,.35);
+}
+.brand{display:flex;align-items:center;gap:.6rem;font-weight:800;letter-spacing:.02em}
+.brand .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(140deg,var(--amber),#b45309);color:#1c1206;box-shadow:0 0 0 2px rgba(255,255,255,.15),0 6px 16px rgba(245,158,11,.4)}
+.brand small{display:block;font-weight:500;opacity:.8;font-size:11px}
+.spacer{flex:1}
+.badge{display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .6rem;border-radius:999px;font-size:12px;font-weight:700;border:1px solid transparent;white-space:nowrap}
+.badge.ok{background:rgba(132,204,22,.18);color:#d9f99d;border-color:rgba(132,204,22,.5)}
+.badge.off{background:rgba(245,158,11,.18);color:#fde68a;border-color:rgba(245,158,11,.5)}
+.badge.till-open{background:rgba(37,99,235,.2);color:#bfdbfe;border-color:rgba(37,99,235,.55)}
+.badge.till-closed{background:rgba(255,255,255,.1);color:#e7e5e4;border-color:rgba(255,255,255,.25)}
+.badge.green{background:#dcfce7;color:#14532d;border-color:#86efac}
+.badge.red{background:#fee2e2;color:#7f1d1d;border-color:#fca5a5}
+.badge.amber{background:#fef3c7;color:#78350f;border-color:#fcd34d}
+.badge.blue{background:#dbeafe;color:#1e3a8a;border-color:#93c5fd}
+.badge.gray{background:#f3f4f6;color:#374151;border-color:#d1d5db}
+.badge.magenta{background:#fce7f3;color:#831843;border-color:#f9a8d4}
+nav.rail{grid-row:2/4;background:linear-gradient(180deg,#0a2f24,#07271d);color:#cfe5d8;padding:1rem .75rem;display:flex;flex-direction:column;gap:.35rem;border-right:1px solid rgba(255,255,255,.06)}
+nav.rail a{display:flex;align-items:center;gap:.7rem;padding:.7rem .8rem;border-radius:12px;color:#cfe5d8;text-decoration:none;font-weight:600;border:1px solid transparent;transition:.15s}
+nav.rail a:hover{background:rgba(255,255,255,.06)}
+nav.rail a.active{background:linear-gradient(120deg,rgba(245,158,11,.22),rgba(132,204,22,.12));color:#fff;border-color:rgba(245,158,11,.55);box-shadow:inset 3px 0 0 var(--amber)}
+nav.rail .rail-foot{margin-top:auto;font-size:11px;opacity:.7;line-height:1.5}
+main{grid-column:2;padding:1.1rem 1.2rem 5.5rem;min-width:0}
+footer.status{grid-column:2;display:flex;gap:.75rem;align-items:center;padding:.4rem 1.2rem;font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:rgba(255,253,247,.7)}
+nav.mobilenav{display:none}
+h1,h2,h3{margin:0}
+.page-head{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin-bottom:1rem}
+.page-head h2{font-size:1.35rem;letter-spacing:-.01em}
+.page-head .sub{color:var(--muted);font-size:.85rem}
+.grid{display:grid;gap:1rem}
+.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;animation:rise .35s ease both}
+.card .hd{display:flex;align-items:center;gap:.5rem;padding:.7rem .9rem;font-weight:800;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#fffdf7,#f6efdd)}
+.card .bd{padding:.9rem}
+.card .ft{padding:.7rem .9rem;border-top:1px solid var(--line);background:#fbf6ea}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.stat{position:relative;padding:1rem;border-radius:var(--r);color:#fff;overflow:hidden;box-shadow:var(--shadow)}
+.stat::after{content:"";position:absolute;inset:auto -20% -40% auto;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.12)}
+.stat .k{font-size:.78rem;opacity:.85;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.stat .v{font-size:1.6rem;font-weight:900;margin:.2rem 0}
+.stat .s{font-size:.78rem;opacity:.85}
+.stat.g{background:linear-gradient(135deg,#0b3d2e,#1c7a55)}
+.stat.a{background:linear-gradient(135deg,#92400e,#f59e0b)}
+.stat.b{background:linear-gradient(135deg,#1e3a8a,#2563eb)}
+.stat.m{background:linear-gradient(135deg,#831843,#db2777)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;padding:.55rem .9rem;border-radius:11px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:700;cursor:pointer;text-decoration:none;transition:.15s;box-shadow:0 1px 0 rgba(20,16,12,.06)}
+.btn:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(20,16,12,.12)}
+.btn:active{transform:translateY(0)}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.btn.primary{background:linear-gradient(120deg,var(--green-3),var(--green));color:#fff;border-color:var(--green)}
+.btn.amber{background:linear-gradient(120deg,#fbbf24,var(--amber));color:#1c1206;border-color:#b45309}
+.btn.danger{background:linear-gradient(120deg,#ef4444,var(--red));color:#fff;border-color:#991b1b}
+.btn.blue{background:linear-gradient(120deg,#3b82f6,var(--blue));color:#fff;border-color:#1e40af}
+.btn.ghost{background:transparent}
+.btn.sm{padding:.32rem .6rem;font-size:.82rem;border-radius:9px}
+.btn.lg{padding:.85rem 1.2rem;font-size:1.05rem;border-radius:14px}
+.btn.block{width:100%}
+.btn.icon{padding:.4rem .55rem}
+input,select,textarea{width:100%;padding:.55rem .7rem;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(28,122,85,.45);outline-offset:1px;border-color:var(--green-3)}
+label{display:block;font-size:.8rem;font-weight:700;color:var(--ink-2);margin-bottom:.25rem}
+.field{margin-bottom:.75rem}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}
+.small{font-size:.82rem}
+.mono{font-family:ui-monospace,"Courier New",monospace}
+.right{text-align:right}
+.center{text-align:center}
+.hr{height:1px;background:var(--line);margin:.75rem 0}
+.list{display:flex;flex-direction:column}
+.item{display:flex;align-items:center;gap:.7rem;padding:.7rem .9rem;border-bottom:1px solid var(--line);background:#fff;cursor:pointer;transition:.12s}
+.item:hover{background:#fbf6ea}
+.item:last-child{border-bottom:0}
+.item .t{font-weight:700}
+.item .s{font-size:.78rem;color:var(--muted)}
+.item .amt{margin-left:auto;font-weight:900;white-space:nowrap}
+.strike{text-decoration:line-through;color:var(--muted)}
+.empty{padding:2.5rem 1rem;text-align:center;color:var(--muted)}
+.empty .big{font-size:2.4rem}
+.alert{padding:.7rem .9rem;border-radius:12px;border:1px solid;font-size:.88rem}
+.alert.warn{background:#fef3c7;border-color:#fcd34d;color:#78350f}
+.alert.info{background:#dbeafe;border-color:#93c5fd;color:#1e3a8a}
+.alert.danger{background:#fee2e2;border-color:#fca5a5;color:#7f1d1d}
+.alert.ok{background:#dcfce7;border-color:#86efac;color:#14532d}
+.toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;padding:.75rem .9rem;border-bottom:1px solid var(--line);background:#fbf6ea}
+.toolbar .field{margin:0;min-width:130px}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:.55rem .6rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);background:#fbf6ea;cursor:pointer;user-select:none;white-space:nowrap}
+th:hover{color:var(--green-2)}
+tr.sel{background:#ecfdf5}
+tr.void td{color:var(--muted)}
+.tablewrap{overflow:auto}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem}
+.chip{display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .6rem;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:.78rem;font-weight:700;cursor:pointer}
+.chip.on{background:var(--green);color:#fff;border-color:var(--green)}
+.chip button{border:0;background:transparent;cursor:pointer;color:inherit;font-weight:900}
+.bulkbar{position:sticky;top:64px;z-index:20;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.55rem .9rem;background:linear-gradient(120deg,#0b3d2e,#12563f);color:#fff;border-radius:12px;margin-bottom:.75rem;box-shadow:var(--shadow)}
+.pos{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:1rem}
+.amt-display{display:flex;align-items:center;gap:.5rem;background:var(--ink);color:#f7f1e3;border-radius:14px;padding:.6rem .8rem;margin-bottom:.6rem}
+.amt-display .cur{font-weight:800;color:var(--amber)}
+.amt-display input{background:transparent;border:0;color:#fff;font-size:2rem;font-weight:900;text-align:right;font-family:ui-monospace,monospace;padding:0}
+.amt-display input:focus{outline:none}
+.presets{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem;margin-bottom:.5rem}
+.preset{padding:.6rem .3rem;border-radius:11px;border:1px dashed var(--green-3);background:#ecfdf5;color:var(--green);font-weight:900;cursor:grab}
+.preset:active{cursor:grabbing}
+.preset.drag{opacity:.4}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem}
+.pad button{height:58px;font-size:1.3rem;font-weight:900;border-radius:13px;border:1px solid var(--line);background:#fff;cursor:pointer;box-shadow:0 2px 0 var(--paper-3)}
+.pad button:hover{background:#fbf6ea}
+.pad button:active{transform:translateY(2px);box-shadow:none}
+.pad .op{background:var(--paper-2)}
+.seg{display:inline-flex;background:var(--ink);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;color:#cfc4b4;font-weight:700;font-size:.8rem;padding:.4rem .8rem;border-radius:999px;cursor:pointer}
+.seg button.on{background:linear-gradient(120deg,var(--green-3),var(--green));color:#fff}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.pay label{display:flex;align-items:center;justify-content:center;gap:.4rem;padding:.7rem;border:1px solid var(--line);border-radius:12px;background:#fff;font-weight:800;cursor:pointer;margin:0}
+.pay input{display:none}
+.pay input:checked+span{color:var(--green)}
+.pay label:has(input:checked){border-color:var(--green-3);background:#ecfdf5;box-shadow:inset 0 0 0 1px var(--green-3)}
+.results{margin-top:.4rem;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.donor-chip{display:flex;align-items:center;gap:.6rem;padding:.6rem .8rem;border:1px solid var(--green-3);background:#ecfdf5;border-radius:12px}
+.bars{display:flex;align-items:end;gap:.4rem;height:120px;padding:.5rem 0}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:.3rem;height:100%}
+.bar i{display:block;width:100%;border-radius:6px 6px 2px 2px;min-height:4px;background:linear-gradient(180deg,var(--acid),var(--green-3))}
+.bar:nth-child(2n) i{background:linear-gradient(180deg,#fbbf24,var(--amber))}
+.bar:nth-child(3n) i{background:linear-gradient(180deg,#60a5fa,var(--blue))}
+.bar:nth-child(5n) i{background:linear-gradient(180deg,#f472b6,var(--magenta))}
+.bar small{font-size:.65rem;color:var(--muted)}
+.overlay{position:fixed;inset:0;z-index:100;background:var(--scrim);display:grid;place-items:center;padding:1rem;animation:fade .18s ease}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.modal-card{width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column;background:var(--card);border-radius:16px;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden;animation:pop .22s ease}
+.modal-card.wide{width:min(980px,100%)}
+@keyframes pop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.modal-card .hd{display:flex;align-items:center;gap:.5rem;padding:.8rem 1rem;background:linear-gradient(120deg,var(--ink),#2a231c);color:var(--paper);border-bottom:3px solid var(--amber)}
+.modal-card .hd h3{font-size:1rem;flex:1}
+.modal-card .bd{padding:1rem;overflow:auto}
+.modal-card .ft{display:flex;gap:.5rem;justify-content:flex-end;padding:.75rem 1rem;border-top:1px solid var(--line);background:#fbf6ea}
+.x{border:0;background:rgba(255,255,255,.12);color:#fff;width:30px;height:30px;border-radius:8px;cursor:pointer;font-weight:900}
+.drawer{position:fixed;top:0;right:0;bottom:0;z-index:90;width:min(440px,100%);background:var(--card);border-left:1px solid var(--line);box-shadow:-20px 0 60px rgba(0,0,0,.3);display:flex;flex-direction:column;animation:slide .22s ease}
+@keyframes slide{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+.drawer .hd{padding:.9rem 1rem;background:linear-gradient(120deg,var(--green),var(--green-2));color:#fff;display:flex;align-items:center;gap:.5rem}
+.drawer .bd{padding:1rem;overflow:auto;flex:1}
+.drawer .ft{padding:.75rem 1rem;border-top:1px solid var(--line);display:flex;gap:.5rem;flex-wrap:wrap}
+.toasts{position:fixed;right:1rem;bottom:5rem;z-index:200;display:flex;flex-direction:column;gap:.5rem;max-width:min(380px,calc(100vw - 2rem))}
+.toast{display:flex;align-items:center;gap:.6rem;padding:.7rem .9rem;border-radius:12px;color:#fff;font-weight:600;font-size:.9rem;box-shadow:0 12px 30px rgba(0,0,0,.3);animation:pop .2s ease}
+.toast.success{background:linear-gradient(120deg,#166534,#1c7a55)}
+.toast.danger{background:linear-gradient(120deg,#991b1b,#dc2626)}
+.toast.warning{background:linear-gradient(120deg,#92400e,#f59e0b);color:#1c1206}
+.toast.info{background:linear-gradient(120deg,#1e3a8a,#2563eb)}
+.toast button{border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.15);color:inherit;border-radius:8px;padding:.25rem .6rem;font-weight:800;cursor:pointer}
+.offline-banner{display:none;position:sticky;top:56px;z-index:35;background:linear-gradient(120deg,#92400e,#f59e0b);color:#1c1206;font-weight:800;padding:.45rem 1rem;text-align:center}
+body.offline .offline-banner{display:block}
+.preview-layout{display:grid;grid-template-columns:250px 1fr;gap:1rem}
+.controls{display:flex;flex-direction:column;gap:.7rem;padding:.9rem;background:#fbf6ea;border:1px solid var(--line);border-radius:14px;align-self:start;position:sticky;top:0}
+.controls .ctl{display:flex;flex-direction:column;gap:.3rem}
+.controls .ctl label{margin:0}
+.controls .inline{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.switch{position:relative;width:42px;height:24px;flex:none}
+.switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.switch i{position:absolute;inset:0;border-radius:999px;background:#cbd5e1;transition:.15s}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.switch input:checked+i{background:var(--green-3)}
+.switch input:checked+i::after{left:21px}
+.stepper{display:inline-flex;align-items:center;gap:.4rem}
+.stepper button{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:#fff;font-weight:900;cursor:pointer}
+.stepper b{min-width:1.4em;text-align:center}
+.paper-stack{display:flex;flex-direction:column;align-items:center;gap:1.4rem;overflow:auto;padding:.5rem}
+.receipt-paper{position:relative;box-sizing:border-box;width:calc(var(--cols)*1ch + 2.4em);padding:1.1em 1.2em 1.4em;background:#fbf7ee;color:var(--ink);font-family:"Courier New",Courier,monospace;font-size:calc(15px*var(--scale,1));line-height:1.35;box-shadow:0 10px 24px rgba(23,19,15,.18),inset 0 1px 0 #fff;border-radius:2px 2px 0 0}
+.receipt-paper.cols-48{font-size:calc(13px*var(--scale,1))}
+.receipt-paper.density-light{font-weight:400;opacity:.85}
+.receipt-paper.density-dark{font-weight:700;filter:contrast(1.25)}
+.receipt-paper::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(23,19,15,.025) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+.receipt-tear{position:absolute;left:0;right:0;bottom:-9px;height:10px;background:radial-gradient(circle at 6px -3px,transparent 7px,#fbf7ee 7.5px) 0 0/12px 10px repeat-x;filter:drop-shadow(0 3px 2px rgba(23,19,15,.12))}
+.cutline{width:100%;text-align:center;font-family:ui-monospace,monospace;color:var(--muted);font-size:11px;letter-spacing:.2em}
+.r-row{white-space:pre}
+.r-bold{font-weight:700}
+.r-dim{opacity:.75}
+.r-sep{opacity:.6}
+.r-total{border-top:.14em double currentColor;border-bottom:.14em double currentColor;padding:.12em 0;font-weight:700}
+.r-words{font-style:italic}
+.r-void{color:var(--red);font-weight:700}
+.r-logo{text-align:center;margin-bottom:.4em}
+.r-logo img{max-width:62%;max-height:3.2em;filter:grayscale(1) contrast(1.35)}
+#receipt{display:none}
+#receipt .r-copy{width:100%;font-family:"Courier New",Courier,monospace;font-size:calc(2.5mm*var(--scale,1));line-height:1.35;color:#000}
+#receipt .r-copy.density-light{font-weight:400}
+#receipt .r-copy.density-dark{font-weight:700}
+#receipt .r-break{break-after:page;page-break-after:always}
+#receipt .r-dim,#receipt .r-sep{opacity:1}
+#receipt .r-void{color:#000}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:.3rem .8rem;font-size:.9rem}
+.kv b{color:var(--muted);font-weight:700}
+@media (max-width:980px){
+  .shell{grid-template-columns:1fr}
+  nav.rail{display:none}
+  main{grid-column:1;padding:1rem .8rem 6rem}
+  footer.status{grid-column:1}
+  .pos{grid-template-columns:1fr}
+  .cols-4{grid-template-columns:repeat(2,1fr)}
+  .cols-3{grid-template-columns:1fr}
+  .preview-layout{grid-template-columns:1fr}
+  .controls{position:static}
+  nav.mobilenav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:linear-gradient(120deg,#07271d,#0b3d2e);border-top:2px solid var(--amber);padding:.35rem .4rem calc(.35rem + env(safe-area-inset-bottom));justify-content:space-around}
+  nav.mobilenav a{display:flex;flex-direction:column;align-items:center;gap:.15rem;color:#cfe5d8;text-decoration:none;font-size:.66rem;font-weight:700;padding:.3rem .5rem;border-radius:10px}
+  nav.mobilenav a.active{color:#fff;background:rgba(245,158,11,.2)}
+  nav.mobilenav a.cta{color:#1c1206;background:linear-gradient(120deg,#fbbf24,var(--amber));margin-top:-14px;box-shadow:0 8px 20px rgba(245,158,11,.45)}
+  .toasts{bottom:5.5rem}
+}
+@media (max-width:560px){
+  .cols-2{grid-template-columns:1fr}
+  .presets{grid-template-columns:repeat(3,1fr)}
+  .brand small{display:none}
+  header.top .badge.till-closed,header.top .badge.till-open{display:none}
+  .receipt-paper{font-size:calc(12px*var(--scale,1))}
+  .receipt-paper.cols-48{font-size:calc(10px*var(--scale,1))}
+}
+@media print{
+  body *{visibility:hidden!important}
+  #receipt,#receipt *{visibility:visible!important}
+  html,body{background:#fff!important;overflow:visible!important;margin:0!important;padding:0!important}
+  body::before{display:none}
+  #receipt{display:block!important;position:absolute;left:0;right:0;top:0;margin:0 auto;width:var(--receipt-print-width);color:#000;background:#fff}
+  .overlay,.drawer,.toasts{display:none!important}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <span class="mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l3 3v17l-2-1-2 1-2-1-2 1-2-1-2 1V2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+      </span>
+      <span><span id="org-title">Donation POS</span><small>Offline till &amp; thermal receipts</small></span>
+    </div>
+    <div class="spacer"></div>
+    <span id="till-badge" class="badge till-closed">Till closed</span>
+    <span id="net-badge" class="badge ok">Online</span>
+    <button id="install-btn" class="btn sm amber" hidden>Install app</button>
+  </header>
+  <div class="offline-banner">Offline mode — everything keeps working and saves on this device.</div>
+  <nav class="rail" aria-label="Primary">
+    <a href="#/dashboard" data-nav="dashboard">📊 Dashboard</a>
+    <a href="#/donate" data-nav="donate">➕ Quick Donate</a>
+    <a href="#/donors" data-nav="donors">👥 Donors</a>
+    <a href="#/donations" data-nav="donations">🧾 Donations</a>
+    <a href="#/till" data-nav="till">💰 Till Register</a>
+    <a href="#/settings" data-nav="settings">⚙️ Settings</a>
+    <div class="rail-foot">Data stays on this device.<br>Backup JSON regularly.<br><span id="rail-version"></span></div>
+  </nav>
+  <main id="app" tabindex="-1"></main>
+  <footer class="status"><span id="footer-status">Ready</span><span>•</span><span id="storage-mode">IndexedDB</span><span>•</span><span id="footer-counts"></span></footer>
+</div>
+<nav class="mobilenav" aria-label="Mobile">
+  <a href="#/dashboard" data-nav="dashboard">📊<span>Home</span></a>
+  <a href="#/donors" data-nav="donors">👥<span>Donors</span></a>
+  <a href="#/donate" data-nav="donate" class="cta">➕<span>Donate</span></a>
+  <a href="#/donations" data-nav="donations">🧾<span>Receipts</span></a>
+  <a href="#/till" data-nav="till">💰<span>Till</span></a>
+</nav>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div id="overlay-root"></div>
+<div id="drawer-root"></div>
+<div id="receipt" aria-hidden="true"></div>
+<input type="file" id="restore-file" accept=".json,application/json" hidden>
+<input type="file" id="logo-file" accept="image/*" hidden>
+
+<script type="module">
+/* ============================================================
+   Offline storage — simplified localForage-compatible wrapper
+   ============================================================ */
+const DB_NAME='donation-pos-offline', STORE='kv';
+let dbp=null, storageMode='IndexedDB';
+function openDB(){
+  if(dbp) return dbp;
+  dbp=new Promise((res,rej)=>{
+    if(!('indexedDB' in window)) return rej(new Error('no idb'));
+    const req=indexedDB.open(DB_NAME,1);
+    req.onupgradeneeded=()=>{ if(!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE); };
+    req.onsuccess=()=>res(req.result);
+    req.onerror=()=>rej(req.error||new Error('idb open failed'));
+  });
+  return dbp;
+}
+const localforage={
+  async getItem(k){
+    try{
+      const db=await openDB();
+      return await new Promise((res,rej)=>{
+        const r=db.transaction(STORE,'readonly').objectStore(STORE).get(k);
+        r.onsuccess=()=>res(r.result??null); r.onerror=()=>rej(r.error);
+      });
+    }catch(e){
+      storageMode='localStorage';
+      const v=localStorage.getItem('dp:'+k);
+      return v?JSON.parse(v):null;
+    }
+  },
+  async setItem(k,v){
+    try{
+      const db=await openDB();
+      await new Promise((res,rej)=>{
+        const tx=db.transaction(STORE,'readwrite');
+        tx.objectStore(STORE).put(v,k);
+        tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error);
+      });
+    }catch(e){
+      storageMode='localStorage';
+      localStorage.setItem('dp:'+k,JSON.stringify(v));
+    }
+    return v;
+  },
+  async removeItem(k){
+    try{
+      const db=await openDB();
+      await new Promise((res,rej)=>{
+        const tx=db.transaction(STORE,'readwrite');
+        tx.objectStore(STORE).delete(k);
+        tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error);
+      });
+    }catch(e){ localStorage.removeItem('dp:'+k); }
+  }
+};
+const cache=new Map();
+async function getStore(key,def=null){
+  try{
+    if(cache.has(key)) return cache.get(key);
+    const v=await localforage.getItem(key);
+    const out=v!==null?v:def;
+    cache.set(key,out);
+    return out;
+  }catch(e){ console.error(e); App.toast('Could not load '+key,'danger'); return def; }
+}
+async function setStore(key,value){
+  try{ await localforage.setItem(key,value); cache.set(key,value); return value; }
+  catch(e){ console.error(e); App.toast('Could not save '+key,'danger'); throw e; }
+}
+async function updateStore(key,def,mut){
+  const cur=await getStore(key,def);
+  const draft=structuredClone?structuredClone(cur):JSON.parse(JSON.stringify(cur));
+  const out=await mut(draft);
+  return setStore(key,out===undefined?draft:out);
+}
+
+/* ============================================================
+   Utils
+   ============================================================ */
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+const nowISO=()=>new Date().toISOString();
+const pad=(n,w=4)=>String(n).padStart(w,'0');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=(p,cur='PKR')=>`${cur} ${((Number(p)||0)/100).toLocaleString('en-US',{minimumFractionDigits:Number.isInteger((Number(p)||0)/100)?0:2,maximumFractionDigits:2})}`;
+const money2=(p,cur='PKR')=>`${cur} ${((Number(p)||0)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+function parseMoney(s){
+  const t=String(s??'').trim().replace(/,/g,'');
+  if(!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const [w,f='']=t.split('.');
+  const p=parseInt(w,10)*100+parseInt((f+'00').slice(0,2),10);
+  return Number.isSafeInteger(p)?p:null;
+}
+const p2=n=>String(n).padStart(2,'0');
+const dateKey=iso=>{const d=iso?new Date(iso):new Date();return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;};
+const dateStamp=(d=new Date())=>`${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}`;
+const stampFile=(d=new Date())=>`${dateStamp(d)}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+const fmtDate=iso=>iso?new Date(iso).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
+const fmtDT=iso=>iso?new Date(iso).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+const debounce=(fn,ms=160)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms);};};
+const phoneKey=p=>{const d=String(p??'').replace(/\D/g,'');return d.length>=7?d.slice(-10):'';};
+const emailKey=e=>{const x=String(e??'').trim().toLowerCase();return x.includes('@')?x:'';};
+function download(content,filename,mime='application/json'){
+  const url=URL.createObjectURL(new Blob([content],{type:mime}));
+  const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+const ONES=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+const TENS=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+const b100=n=>n<20?ONES[n]:TENS[Math.floor(n/10)]+(n%10?' '+ONES[n%10]:'');
+const b1000=n=>{const h=Math.floor(n/100),r=n%100;return (h?ONES[h]+' Hundred'+(r?' ':''):'')+(r?b100(r):'');};
+function numberToWords(num){
+  let n=Math.floor(Math.abs(Number(num)||0));
+  if(!n) return 'Zero';
+  if(n>9999999999) return String(n);
+  const parts=[];
+  const cr=Math.floor(n/10000000);n%=10000000;
+  const lk=Math.floor(n/100000);n%=100000;
+  const th=Math.floor(n/1000);n%=1000;
+  if(cr)parts.push(b1000(cr)+' Crore');
+  if(lk)parts.push(b100(lk)+' Lakh');
+  if(th)parts.push(b100(th)+' Thousand');
+  if(n)parts.push((parts.length?'and ':'')+b1000(n));
+  return parts.join(' ');
+}
+const CUR_WORDS={PKR:['Rupees','Paise'],INR:['Rupees','Paise'],USD:['Dollars','Cents'],CAD:['Dollars','Cents'],AUD:['Dollars','Cents'],EUR:['Euros','Cents'],GBP:['Pounds','Pence'],AED:['Dirhams','Fils'],SAR:['Riyals','Halalas'],BDT:['Taka','Poisha']};
+function amountWords(p,cur='PKR'){
+  const v=Math.max(0,Math.round(Number(p)||0)),maj=Math.floor(v/100),min=v%100;
+  const [M,m]=CUR_WORDS[cur]||[cur,'Cents'];
+  return `${M} ${numberToWords(maj)}`+(min?` and ${numberToWords(min)} ${m}`:'')+' Only';
+}
+function applyPaperSize(size){
+  const is80=size==='80',r=document.documentElement;
+  r.style.setProperty('--thermal-width',is80?'80mm':'58mm');
+  r.style.setProperty('--receipt-print-width',is80?'72mm':'48mm');
+  r.style.setProperty('--receipt-cols',is80?'48':'32');
+  let s=document.getElementById('page-size-style');
+  if(!s){s=document.createElement('style');s.id='page-size-style';document.head.appendChild(s);}
+  s.textContent=`@page{size:${is80?'80mm':'58mm'} auto;margin:0;}`;
+}
+
+/* ============================================================
+   Seed data
+   ============================================================ */
+function at(days,h,m){const d=new Date();d.setDate(d.getDate()-days);d.setHours(h,m,0,0);return d.toISOString();}
+function seedData(){
+  const cfg={
+    orgName:'Al-Noor Welfare Trust',address:'12 Shahrah-e-Quaid, Karachi',phone:'+92 21 3456 7890',regNo:'REG-KHI-2019-0442',
+    logoDataUrl:'',currency:'PKR',paperSize:'58',receiptPrefix:'RCPT',
+    footerText:'JazakAllah Khair — your gift changes lives.',enableQR:true,qrBaseUrl:'https://alnoor.example.org/verify/',
+    cashierName:'Ayesha Khan',nextDonorSeq:7,nextReceiptSeq:13,quickAmounts:[100,500,1000,2500,5000],savedViews:[]
+  };
+  const donors=[
+    {id:'d1',donorCode:'DNR-2026-0001',name:'Imran Sheikh',phone:'+923001234567',email:'imran@example.com',address:'Block 4, Gulshan',notes:'Prefers evening pickup',createdAt:at(40,10,0)},
+    {id:'d2',donorCode:'DNR-2026-0002',name:'Fatima Noor',phone:'+923219876543',email:'fatima@example.com',address:'DHA Phase 2',notes:'',createdAt:at(35,11,20)},
+    {id:'d3',donorCode:'DNR-2026-0003',name:'Bilal Ahmed',phone:'03331234567',email:'',address:'North Nazimabad',notes:'Cheque donor',createdAt:at(28,15,5)},
+    {id:'d4',donorCode:'DNR-2026-0004',name:'Sana Tariq',phone:'+923451112223',email:'sana@example.com',address:'Clifton',notes:'',createdAt:at(21,9,45)},
+    {id:'d5',donorCode:'DNR-2026-0005',name:'Usman Ghani',phone:'03001234567',email:'usman@example.com',address:'Malir',notes:'Duplicate-phone test record',createdAt:at(14,13,10)},
+    {id:'d6',donorCode:'DNR-2026-0006',name:'Hira Qureshi',phone:'+923115556667',email:'hira@example.com',address:'PECHS',notes:'',createdAt:at(7,16,30)}
+  ];
+  const mk=(n,donorId,donorName,amount,purpose,mode,days,h,m,status='active',voidReason='',till=null)=>({
+    id:'don'+n,receiptNo:`RCPT-${dateStamp(new Date(at(days,h,m)))}-${pad(n)}`,donorId,donorName,amount,purpose,paymentMode:mode,
+    notes:mode==='Cheque'?'Cheque #00'+(120+n):'',cashier:'Ayesha Khan',tillSessionId:till,createdAt:at(days,h,m),status,voidReason
+  });
+  const donations=[
+    mk(1,'d1','Imran Sheikh',50000,'General','Cash',1,10,15,'active','','t-yest'),
+    mk(2,'d2','Fatima Noor',250000,'Building','Cheque',1,11,0,'active','','t-yest'),
+    mk(3,null,'Walk-in',20000,'General','Cash',1,12,30,'active','','t-yest'),
+    mk(4,'d3','Bilal Ahmed',100000,'Event','Cash',1,15,45,'void','Wrong purpose entered','t-yest'),
+    mk(5,'d4','Sana Tariq',500000,'Building','Cheque',0,9,20,'active','','t-open'),
+    mk(6,null,'Walk-in',10000,'General','Cash',0,9,50,'active','','t-open'),
+    mk(7,'d1','Imran Sheikh',150000,'Zakat','Cash',0,10,25,'active','','t-open'),
+    mk(8,'d5','Usman Ghani',250000,'Event','Cheque',0,11,10,'active','','t-open'),
+    mk(9,'d6','Hira Qureshi',50000,'General','Cash',0,12,5,'active','','t-open'),
+    mk(10,null,'Walk-in',100000,'Building','Cash',0,12,40,'active','','t-open'),
+    mk(11,'d2','Fatima Noor',200000,'General','Cash',3,14,0),
+    mk(12,'d4','Sana Tariq',75000,'Event','Cheque',5,16,20)
+  ];
+  const yCash=donations.filter(d=>d.tillSessionId==='t-yest'&&d.status==='active'&&d.paymentMode==='Cash').reduce((s,d)=>s+d.amount,0);
+  const expected=50000+0-10000+yCash;
+  const tillSessions=[
+    {id:'t-yest',openedBy:'Ayesha Khan',openedAt:at(1,9,0),openingCash:50000,cashIn:0,cashOut:10000,closedBy:'Ayesha Khan',closedAt:at(1,18,0),expectedClosingCash:expected,actualClosingCash:expected,variance:0,status:'closed',transactions:[{type:'out',amount:10000,reason:'Petrol for pickup',at:at(1,13,0)}]},
+    {id:'t-open',openedBy:'Ayesha Khan',openedAt:at(0,9,0),openingCash:50000,cashIn:20000,cashOut:5000,closedBy:null,closedAt:null,expectedClosingCash:null,actualClosingCash:null,variance:null,status:'open',transactions:[{type:'in',amount:20000,reason:'Float top-up',at:at(0,9,5)},{type:'out',amount:5000,reason:'Receipt rolls',at:at(0,10,0)}]}
+  ];
+  return {config:cfg,donors,donations,tillSessions};
+}
+async function initData(){
+  let cfg=await getStore('config');
+  if(!cfg){
+    const s=seedData();
+    for(const k of ['config','donors','donations','tillSessions']) await setStore(k,s[k]);
+    return s;
+  }
+  for(const k of ['donors','donations','tillSessions']){
+    const v=await getStore(k);
+    if(!Array.isArray(v)) await setStore(k,[]);
+  }
+  return {config:cfg,donors:await getStore('donors',[]),donations:await getStore('donations',[]),tillSessions:await getStore('tillSessions',[])};
+}
+
+/* ============================================================
+   App namespace, toast, overlay, drawer
+   ============================================================ */
+window.App={
+  version:'2.0.0',
+  state:{config:null,donors:[],donations:[],tillSessions:[],online:navigator.onLine,route:'dashboard'},
+  ui:{donations:{q:'',from:'',to:'',mode:'',purpose:'',status:'',sort:'date',dir:'desc',selected:new Set()},donors:{q:''},donate:{amount:'',donorId:null}},
+  toast(msg,type='info',action=null){
+    const el=document.createElement('div');
+    el.className='toast '+type;
+    el.innerHTML=`<span>${esc(msg)}</span>`;
+    if(action){
+      const b=document.createElement('button');b.textContent=action.label;
+      b.onclick=()=>{action.fn();el.remove();};
+      el.appendChild(b);
+    }
+    document.getElementById('toasts').appendChild(el);
+    setTimeout(()=>el.remove(),action?8000:3500);
+  },
+  navigate(h){location.hash=h;},
+  refresh(){router();},
+  openTill(){return App.state.tillSessions.find(s=>s.status==='open')||null;},
+  syncBadges(){
+    const net=document.getElementById('net-badge');
+    net.className='badge '+(navigator.onLine?'ok':'off');
+    net.textContent=navigator.onLine?'Online':'Offline';
+    document.body.classList.toggle('offline',!navigator.onLine);
+    const t=App.openTill(),tb=document.getElementById('till-badge');
+    tb.className='badge '+(t?'till-open':'till-closed');
+    tb.textContent=t?'Till open · '+t.openedBy:'Till closed';
+    document.getElementById('org-title').textContent=App.state.config?.orgName||'Donation POS';
+    document.getElementById('storage-mode').textContent=storageMode;
+    document.getElementById('footer-counts').textContent=`${App.state.donors.length} donors · ${App.state.donations.length} receipts`;
+  }
+};
+function modal({title,body,footer='',wide=false,onMount}){
+  const root=document.getElementById('overlay-root');
+  const wrap=document.createElement('div');
+  wrap.className='overlay';
+  wrap.innerHTML=`<div class="modal-card${wide?' wide':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="hd"><h3>${title}</h3><button class="x" aria-label="Close">✕</button></div>
+    <div class="bd">${body}</div>${footer?`<div class="ft">${footer}</div>`:''}</div>`;
+  root.appendChild(wrap);
+  const close=()=>{wrap.remove();document.removeEventListener('keydown',onKey);};
+  const onKey=e=>{if(e.key==='Escape')close();};
+  document.addEventListener('keydown',onKey);
+  wrap.addEventListener('click',e=>{if(e.target===wrap)close();});
+  wrap.querySelector('.x').onclick=close;
+  onMount?.(wrap,close);
+  const first=wrap.querySelector('input,select,textarea,button');first?.focus();
+  return {el:wrap,close};
+}
+function drawer({title,body,footer='',onMount}){
+  const root=document.getElementById('drawer-root');
+  root.innerHTML='';
+  const el=document.createElement('aside');
+  el.className='drawer';el.setAttribute('role','dialog');el.setAttribute('aria-label',title);
+  el.innerHTML=`<div class="hd"><h3 style="flex:1;font-size:1rem">${title}</h3><button class="x" aria-label="Close">✕</button></div><div class="bd">${body}</div>${footer?`<div class="ft">${footer}</div>`:''}`;
+  root.appendChild(el);
+  const close=()=>{root.innerHTML='';document.removeEventListener('keydown',onKey);};
+  const onKey=e=>{if(e.key==='Escape')close();};
+  document.addEventListener('keydown',onKey);
+  el.querySelector('.x').onclick=close;
+  onMount?.(el,close);
+  return {el,close};
+}
+function confirmModal(title,message,onYes,yesLabel='Confirm',danger=true){
+  modal({title,body:`<p>${message}</p>`,footer:`<button class="btn ghost" data-no>Cancel</button><button class="btn ${danger?'danger':'primary'}" data-yes>${yesLabel}</button>`,
+    onMount(el,close){el.querySelector('[data-no]').onclick=close;el.querySelector('[data-yes]').onclick=()=>{close();onYes();};}});
+}
+
+/* ============================================================
+   Receipt engine + preview + print
+   ============================================================ */
+function wrapText(text,width){
+  const out=[];
+  String(text??'').split(/\s+/).filter(Boolean).forEach(w=>{
+    while(w.length>width){out.push(w.slice(0,width));w=w.slice(width);}
+    if(!out.length||(out[out.length-1]+' '+w).length>width)out.push(w);
+    else out[out.length-1]+=' '+w;
+  });
+  return out.length?out:[''];
+}
+function buildReceipt(d,cfg,donor,cols,o={}){
+  const L=[];
+  const center=(t,cls='')=>wrapText(t,cols).forEach(x=>L.push({t:x.padStart(Math.floor((cols+x.length)/2)),cls}));
+  const row=(label,value,cls='')=>{
+    const v=String(value??''),l=label?label+' ':'';
+    if(v&&l.length+v.length<=cols)L.push({t:l+' '.repeat(cols-l.length-v.length)+v,cls});
+    else if(label){L.push({t:(label+':').padEnd(cols),cls});wrapText(v,cols).forEach(x=>L.push({t:x,cls}));}
+    else wrapText(v,cols).forEach(x=>L.push({t:x,cls}));
+  };
+  const sep=(ch='-')=>L.push({t:ch.repeat(cols),cls:'r-sep'});
+  const blank=()=>L.push({t:'\u00A0',cls:''});
+  if(o.logo!==false&&cfg.logoDataUrl)L.push({html:`<div class="r-logo"><img src="${cfg.logoDataUrl}" alt=""></div>`});
+  center(cfg.orgName||'Organization','r-bold');
+  if(cfg.address)center(cfg.address,'r-dim');
+  const contact=[cfg.phone,cfg.regNo?'Reg: '+cfg.regNo:''].filter(Boolean).join(' | ');
+  if(contact)center(contact,'r-dim');
+  sep('=');
+  if(d.status==='void'){center('*** VOID ***','r-void');if(d.voidReason)center(d.voidReason,'r-void');sep('=');}
+  row('Receipt',d.receiptNo,'r-bold');
+  row('Date',fmtDT(d.createdAt));
+  row('Cashier',d.cashier||cfg.cashierName||'');
+  row('Donor',d.donorName||'Walk-in');
+  if(donor?.donorCode)row('Code',donor.donorCode);
+  row('Purpose',d.purpose||'General');
+  row('Mode',d.paymentMode||'Cash');
+  if(d.notes)row('Notes',d.notes,'r-dim');
+  sep('-');
+  row('TOTAL',money2(d.amount,cfg.currency),'r-total');
+  sep('-');
+  L.push({t:'In words:',cls:'r-dim'});
+  wrapText(amountWords(d.amount,cfg.currency),cols).forEach(x=>L.push({t:x,cls:'r-words'}));
+  blank();
+  if(o.link!==false&&cfg.enableQR&&cfg.qrBaseUrl)center(cfg.qrBaseUrl+d.receiptNo,'r-dim');
+  if(o.footer!==false&&cfg.footerText){blank();center(cfg.footerText);}
+  sep('-');
+  center('Computer generated receipt','r-dim');
+  const html=L.map(l=>l.html||`<div class="r-row ${l.cls}">${esc(l.t)}</div>`).join('');
+  const text=L.filter(l=>!l.html).map(l=>l.t).join('\n');
+  return {html,text};
+}
+function buildZReport(s,cfg,cols){
+  const L=[];
+  const center=(t,cls='')=>wrapText(t,cols).forEach(x=>L.push({t:x.padStart(Math.floor((cols+x.length)/2)),cls}));
+  const row=(l,v,cls='')=>{const s=String(v??''),lab=l+' ';L.push({t:lab+' '.repeat(Math.max(1,cols-lab.length-s.length))+s,cls});};
+  const sep=(ch='-')=>L.push({t:ch.repeat(cols),cls:'r-sep'});
+  const ds=App.state.donations.filter(d=>d.tillSessionId===s.id&&d.status==='active');
+  const cash=ds.filter(d=>d.paymentMode==='Cash').reduce((a,d)=>a+d.amount,0);
+  const cheque=ds.filter(d=>d.paymentMode==='Cheque').reduce((a,d)=>a+d.amount,0);
+  center(cfg.orgName,'r-bold');center('Z-REPORT / TILL CLOSE','r-bold');sep('=');
+  row('Session',s.id);row('Opened',fmtDT(s.openedAt));row('By',s.openedBy);
+  if(s.closedAt){row('Closed',fmtDT(s.closedAt));row('By',s.closedBy||'');}
+  sep('-');
+  row('Opening',money2(s.openingCash,cfg.currency));
+  row('Cash sales',money2(cash,cfg.currency));
+  row('Cheque',money2(cheque,cfg.currency));
+  row('Cash in',money2(s.cashIn,cfg.currency));
+  row('Cash out',money2(s.cashOut,cfg.currency));
+  sep('-');
+  const expected=s.openingCash+s.cashIn-s.cashOut+cash;
+  row('Expected',money2(s.expectedClosingCash??expected,cfg.currency),'r-total');
+  if(s.actualClosingCash!=null){row('Counted',money2(s.actualClosingCash,cfg.currency));row('Variance',money2(s.variance,cfg.currency),'r-bold');}
+  sep('-');
+  row('Receipts',String(ds.length));row('Cash rcpts',String(ds.filter(d=>d.paymentMode==='Cash').length));row('Cheque rcpts',String(ds.filter(d=>d.paymentMode==='Cheque').length));
+  sep('=');center('End of report','r-dim');
+  return {html:L.map(l=>`<div class="r-row ${l.cls}">${esc(l.t)}</div>`).join(''),text:L.map(l=>l.t).join('\n')};
+}
+function renderPrint(html,opts){
+  applyPaperSize(opts.paper);
+  const target=document.getElementById('receipt');
+  target.style.setProperty('--scale',opts.scale||1);
+  const copies=Math.max(1,opts.copies||1);
+  target.innerHTML=Array.from({length:copies},(_,i)=>
+    `<div class="r-copy density-${opts.density||'normal'}${i<copies-1?' r-break':''}">${html}</div>${opts.cut&&i<copies-1?'<div class="r-row center">- - - CUT - - -</div>':''}`).join('');
+  return Promise.all([...target.querySelectorAll('img')].map(img=>img.decode?img.decode().catch(()=>{}):new Promise(r=>{img.onload=img.onerror=r;})));
+}
+async function printHTML(html,opts){
+  await renderPrint(html,opts);
+  const target=document.getElementById('receipt');
+  const cleanup=()=>{target.innerHTML='';};
+  window.addEventListener('afterprint',cleanup,{once:true});
+  window.print();
+}
+async function printDonation(d,opts){
+  const cfg=App.state.config;
+  const donor=d.donorId?App.state.donors.find(x=>x.id===d.donorId):null;
+  const cols=opts.paper==='80'?48:32;
+  const r=buildReceipt(d,cfg,donor,cols,opts);
+  await printHTML(r.html,opts);
+}
+async function printSession(s,opts){
+  const cols=opts.paper==='80'?48:32;
+  const r=buildZReport(s,App.state.config,cols);
+  await printHTML(r.html,opts);
+}
+function openReceiptPreview(d){
+  const cfg=App.state.config;
+  const st={donation:d,paper:cfg.paperSize||'58',copies:1,scale:1,density:'normal',logo:true,link:cfg.enableQR,footer:true,cut:true};
+  const body=`<div class="preview-layout">
+    <div class="controls" aria-label="Receipt controls">
+      <div class="ctl"><label>Paper size</label><div class="seg" data-paper><button data-v="58">58 mm</button><button data-v="80">80 mm</button></div></div>
+      <div class="ctl"><label>Copies</label><div class="stepper"><button data-step="-1">−</button><b data-copies>1</b><button data-step="1">+</button></div></div>
+      <div class="ctl"><label>Font scale <span data-scalev>100%</span></label><input type="range" min="80" max="140" value="100" data-scale></div>
+      <div class="ctl"><label>Ink density</label><select data-density><option value="light">Light</option><option value="normal" selected>Normal</option><option value="dark">Dark</option></select></div>
+      <div class="ctl inline"><label>Show logo</label><span class="switch"><input type="checkbox" data-logo checked><i></i></span></div>
+      <div class="ctl inline"><label>Verification link</label><span class="switch"><input type="checkbox" data-link ${st.link?'checked':''}><i></i></span></div>
+      <div class="ctl inline"><label>Footer text</label><span class="switch"><input type="checkbox" data-footer checked><i></i></span></div>
+      <div class="ctl inline"><label>Cut marks</label><span class="switch"><input type="checkbox" data-cut checked><i></i></span></div>
+      <div class="row"><button class="btn sm ghost" data-reset>Reset</button><button class="btn sm" data-copy>Copy text</button></div>
+      <button class="btn primary block" data-print>🖨 Print receipt</button>
+      <p class="small muted" style="margin:0">Print dialog: thermal printer · margins None · scale 100%.</p>
+    </div>
+    <div class="paper-stack" data-stack></div>
+  </div>`;
+  modal({title:'🧾 Receipt preview — '+esc(d.receiptNo),body,wide:true,onMount(el,close){
+    const stack=el.querySelector('[data-stack]');
+    const draw=()=>{
+      const cols=st.paper==='80'?48:32;
+      const donor=d.donorId?App.state.donors.find(x=>x.id===d.donorId):null;
+      const r=buildReceipt(d,cfg,donor,cols,st);
+      st.text=r.text;
+      el.querySelectorAll('[data-paper] button').forEach(b=>b.classList.toggle('on',b.dataset.v===st.paper));
+      el.querySelector('[data-copies]').textContent=st.copies;
+      el.querySelector('[data-scalev]').textContent=Math.round(st.scale*100)+'%';
+      stack.innerHTML=Array.from({length:st.copies},(_,i)=>
+        `${i&&st.cut?'<div class="cutline">✂ - - - CUT - - -</div>':''}<div class="receipt-paper cols-${cols} density-${st.density}" style="--cols:${cols};--scale:${st.scale}">${r.html}<div class="receipt-tear"></div></div>`).join('');
+    };
+    el.querySelector('[data-paper]').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.paper=b.dataset.v;draw();});
+    el.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{st.copies=Math.min(4,Math.max(1,st.copies+Number(b.dataset.step)));draw();});
+    el.querySelector('[data-scale]').oninput=e=>{st.scale=Number(e.target.value)/100;draw();};
+    el.querySelector('[data-density]').onchange=e=>{st.density=e.target.value;draw();};
+    el.querySelector('[data-logo]').onchange=e=>{st.logo=e.target.checked;draw();};
+    el.querySelector('[data-link]').onchange=e=>{st.link=e.target.checked;draw();};
+    el.querySelector('[data-footer]').onchange=e=>{st.footer=e.target.checked;draw();};
+    el.querySelector('[data-cut]').onchange=e=>{st.cut=e.target.checked;draw();};
+    el.querySelector('[data-reset]').onclick=()=>{Object.assign(st,{paper:cfg.paperSize||'58',copies:1,scale:1,density:'normal',logo:true,link:cfg.enableQR,footer:true,cut:true});
+      el.querySelector('[data-scale]').value=100;el.querySelector('[data-density]').value='normal';
+      ['logo','link','footer','cut'].forEach(k=>el.querySelector('[data-'+k+']').checked=st[k]);draw();};
+    el.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(st.text);}catch(_){const t=document.createElement('textarea');t.value=st.text;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}App.toast('Receipt text copied','success');};
+    el.querySelector('[data-print]').onclick=()=>printDonation(d,st);
+    draw();
+  }});
+}
+
+/* ============================================================
+   Mutations
+   ============================================================ */
+async function persistDonations(){await setStore('donations',App.state.donations);}
+async function persistDonors(){await setStore('donors',App.state.donors);}
+async function persistTills(){await setStore('tillSessions',App.state.tillSessions);}
+async function persistConfig(){await setStore('config',App.state.config);}
+function donorById(id){return App.state.donors.find(d=>d.id===id)||null;}
+function sessionCashCollected(id){return App.state.donations.filter(d=>d.tillSessionId===id&&d.status==='active'&&d.paymentMode==='Cash').reduce((s,d)=>s+d.amount,0);}
+function sessionTotals(id){
+  const ds=App.state.donations.filter(d=>d.tillSessionId===id&&d.status==='active');
+  return {cash:ds.filter(d=>d.paymentMode==='Cash').reduce((s,d)=>s+d.amount,0),cheque:ds.filter(d=>d.paymentMode==='Cheque').reduce((s,d)=>s+d.amount,0),count:ds.length};
+}
+async function voidDonation(id,reason){
+  const d=App.state.donations.find(x=>x.id===id);if(!d||d.status==='void')return;
+  const prev={status:d.status,voidReason:d.voidReason};
+  d.status='void';d.voidReason=reason;d.voidedAt=nowISO();
+  App.refresh();App.syncBadges();
+  try{await persistDonations();}catch(e){Object.assign(d,prev);App.refresh();return;}
+  App.toast(`Voided ${d.receiptNo}`,'warning',{label:'Undo',fn:async()=>{Object.assign(d,prev);await persistDonations();App.refresh();App.toast('Void undone','success');}});
+}
+async function restoreDonation(id){
+  const d=App.state.donations.find(x=>x.id===id);if(!d)return;
+  d.status='active';d.voidReason='';delete d.voidedAt;
+  await persistDonations();App.refresh();App.toast(`Restored ${d.receiptNo}`,'success');
+}
+async function deleteDonation(id){
+  const i=App.state.donations.findIndex(x=>x.id===id);if(i<0)return;
+  const [removed]=App.state.donations.splice(i,1);
+  App.refresh();
+  try{await persistDonations();}catch(e){App.state.donations.splice(i,0,removed);App.refresh();return;}
+  App.toast(`Deleted ${removed.receiptNo}`,'danger',{label:'Undo',fn:async()=>{App.state.donations.splice(i,0,removed);await persistDonations();App.refresh();}});
+}
+async function deleteDonor(id){
+  const i=App.state.donors.findIndex(x=>x.id===id);if(i<0)return;
+  const [removed]=App.state.donors.splice(i,1);
+  App.refresh();App.syncBadges();
+  try{await persistDonors();}catch(e){App.state.donors.splice(i,0,removed);App.refresh();return;}
+  App.toast(`Deleted ${removed.name}`,'danger',{label:'Undo',fn:async()=>{App.state.donors.splice(i,0,removed);await persistDonors();App.refresh();App.syncBadges();}});
+}
+
+/* ============================================================
+   Screens
+   ============================================================ */
+const app=document.getElementById('app');
+function head(title,sub='',actions=''){return `<div class="page-head"><div><h2>${title}</h2>${sub?`<div class="sub">${sub}</div>`:''}</div><div class="spacer"></div>${actions}</div>`;}
+function empty(icon,text,cta=''){return `<div class="empty"><div class="big">${icon}</div><p>${text}</p>${cta}</div>`;}
+
+async function screenDashboard(){
+  const today=dateKey();
+  const active=App.state.donations.filter(d=>d.status==='active');
+  const todayD=active.filter(d=>dateKey(d.createdAt)===today);
+  const todaySum=todayD.reduce((s,d)=>s+d.amount,0);
+  const t=App.openTill();
+  const st=t?sessionTotals(t.id):{cash:0,cheque:0,count:0};
+  const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));const k=dateKey(d.toISOString());return {k,label:d.toLocaleDateString('en-GB',{weekday:'short'}),sum:active.filter(x=>dateKey(x.createdAt)===k).reduce((s,x)=>s+x.amount,0)};});
+  const max=Math.max(1,...days.map(d=>d.sum));
+  const recent=[...active].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,6);
+  app.innerHTML=head('Dashboard','Live totals from this device',`<a class="btn primary" href="#/donate">➕ New donation</a>`)+`
+  <div class="grid cols-4" style="margin-bottom:1rem">
+    <div class="stat g"><div class="k">Today collected</div><div class="v">${money(todaySum,App.state.config.currency)}</div><div class="s">${todayD.length} active receipts</div></div>
+    <div class="stat b"><div class="k">Open till sales</div><div class="v">${money(st.cash+st.cheque,App.state.config.currency)}</div><div class="s">${t?'Cash '+money(st.cash)+' · Cheque '+money(st.cheque):'No till open'}</div></div>
+    <div class="stat a"><div class="k">Donors</div><div class="v">${App.state.donors.length}</div><div class="s">Registered on this device</div></div>
+    <div class="stat m"><div class="k">All-time active</div><div class="v">${money(active.reduce((s,d)=>s+d.amount,0),App.state.config.currency)}</div><div class="s">${active.length} receipts · ${App.state.donations.length-active.length} void</div></div>
+  </div>
+  <div class="grid cols-2">
+    <div class="card"><div class="hd">📈 Last 7 days</div><div class="bd"><div class="bars">${days.map(d=>`<div class="bar" title="${money(d.sum)}"><i style="height:${Math.max(4,d.sum/max*100)}%"></i><small>${d.label}</small></div>`).join('')}</div></div></div>
+    <div class="card"><div class="hd">⚡ Quick actions</div><div class="bd grid" style="gap:.5rem">
+      <a class="btn primary block" href="#/donate">➕ Collect donation</a>
+      <a class="btn block" href="#/donors">👥 Register donor</a>
+      <a class="btn block" href="#/till">💰 ${t?'Manage open till':'Open till'}</a>
+      <a class="btn block" href="#/settings">💾 Backup / restore</a>
+    </div></div>
+  </div>
+  <div class="card" style="margin-top:1rem"><div class="hd">🧾 Recent receipts</div>
+    ${recent.length?`<div class="list">${recent.map(d=>`<div class="item" data-open="${d.id}"><div><div class="t mono">${esc(d.receiptNo)}</div><div class="s">${esc(d.donorName)} · ${esc(d.purpose)} · ${fmtDT(d.createdAt)}</div></div><span class="badge ${d.paymentMode==='Cash'?'green':'blue'}">${esc(d.paymentMode)}</span><div class="amt">${money(d.amount,App.state.config.currency)}</div></div>`).join('')}</div>`:empty('🧾','No donations yet.','<a class="btn primary" href="#/donate">Record first donation</a>')}
+  </div>`;
+  app.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openDonationDrawer(el.dataset.open));
+}
+
+async function screenDonate(){
+  const cfg=App.state.config,t=App.openTill();
+  const ui=App.ui.donate;
+  const presets=cfg.quickAmounts||[100,500,1000];
+  app.innerHTML=head('Quick Donate',t?`Till open · ${esc(t.openedBy)}`:'No till open — you can still record with override',`<span class="badge ${t?'green':'amber'}">${t?'Till open':'Till closed'}</span>`)+`
+  <div class="pos">
+    <div class="card"><div class="hd">💵 Amount</div><div class="bd">
+      <div class="amt-display"><span class="cur">${esc(cfg.currency)}</span><input id="amt" readonly value="${esc(ui.amount||'0')}" aria-label="Amount"></div>
+      <div class="presets" id="presets">${presets.map((v,i)=>`<button class="preset" draggable="true" data-i="${i}" data-add="${v}" title="Drag to reorder">+${v}</button>`).join('')}<button class="preset" id="clear" style="border-color:var(--red);color:var(--red);background:#fee2e2">C</button></div>
+      <div class="pad" id="pad">${['7','8','9','4','5','6','1','2','3','.','0','back'].map(k=>`<button data-key="${k}" class="${k==='back'||k==='.'?'op':''}">${k==='back'?'⌫':k}</button>`).join('')}</div>
+      <p class="small muted" style="margin:.6rem 0 0">Presets add to amount · drag presets to reorder · keyboard digits / Enter work.</p>
+    </div></div>
+    <div>
+      <div class="card" style="margin-bottom:1rem"><div class="hd">👤 Donor</div><div class="bd">
+        <div id="donor-area"></div>
+      </div></div>
+      <div class="card"><div class="hd">📋 Details</div><div class="bd">
+        <div class="grid cols-2">
+          <div class="field"><label for="purpose">Purpose</label><select id="purpose"><option>General</option><option>Building</option><option>Event</option><option>Zakat</option><option>Other</option></select><input id="purpose-other" placeholder="Specify purpose…" style="margin-top:.4rem;display:none"></div>
+          <div class="field"><label>Payment mode</label><div class="pay"><label><input type="radio" name="mode" value="Cash" checked><span>💵 Cash</span></label><label><input type="radio" name="mode" value="Cheque"><span>🏦 Cheque</span></label></div></div>
+        </div>
+        <div class="field"><label for="notes">Notes / cheque number</label><textarea id="notes" rows="2" maxlength="200"></textarea></div>
+        <button id="collect" class="btn primary lg block">🖨 Collect &amp; Print — <span id="collect-amt">${money(0,cfg.currency)}</span></button>
+      </div></div>
+    </div>
+  </div>`;
+  const $=s=>app.querySelector(s);
+  const amt=$('#amt');
+  const upd=()=>{amt.value=ui.amount||'0';$('#collect-amt').textContent=money(parseMoney(ui.amount)||0,cfg.currency);};
+  const press=k=>{
+    if(k==='back')ui.amount=ui.amount.slice(0,-1);
+    else if(k==='.'){if(!ui.amount.includes('.'))ui.amount=(ui.amount||'0')+'.';}
+    else{const dec=ui.amount.split('.')[1];if(dec!==undefined&&dec.length>=2)return;if(ui.amount.replace('.','').length>=10)return;ui.amount=ui.amount==='0'?k:ui.amount+k;}
+    upd();
+  };
+  $('#pad').onclick=e=>{const b=e.target.closest('[data-key]');if(b)press(b.dataset.key);};
+  $('#presets').onclick=e=>{const b=e.target.closest('[data-add]');if(b){ui.amount=String(((parseMoney(ui.amount)||0)+Number(b.dataset.add)*100)/100);upd();}if(e.target.closest('#clear')){ui.amount='';upd();}};
+  let dragI=null;
+  $('#presets').addEventListener('dragstart',e=>{const b=e.target.closest('[data-i]');if(!b)return;dragI=Number(b.dataset.i);b.classList.add('drag');});
+  $('#presets').addEventListener('dragend',e=>{e.target.closest('[data-i]')?.classList.remove('drag');});
+  $('#presets').addEventListener('dragover',e=>e.preventDefault());
+  $('#presets').addEventListener('drop',async e=>{
+    e.preventDefault();const b=e.target.closest('[data-i]');if(b==null||dragI==null)return;
+    const j=Number(b.dataset.i),arr=[...cfg.quickAmounts];const [m]=arr.splice(dragI,1);arr.splice(j,0,m);
+    cfg.quickAmounts=arr;await persistConfig();App.toast('Quick amounts reordered','success');screenDonate();
+  });
+  const area=$('#donor-area');
+  const drawDonor=()=>{
+    const d=ui.donorId?donorById(ui.donorId):null;
+    if(d){area.innerHTML=`<div class="donor-chip"><div class="grow"><b>${esc(d.name)}</b> <span class="badge green">${esc(d.donorCode)}</span><div class="small muted">${esc(d.phone||'')}</div></div><button class="btn sm ghost" id="donor-clear">✕</button></div>`;
+      $('#donor-clear').onclick=()=>{ui.donorId=null;drawDonor();};
+    }else{
+      area.innerHTML=`<input id="dq" placeholder="Search donor by name, phone or code… leave empty for Walk-in" autocomplete="off"><div id="dres"></div><p class="small muted" style="margin:.4rem 0 0">No selection = Walk-in (anonymous). <a href="#/donors">Register a donor</a></p>`;
+      const dq=$('#dq'),res=$('#dres');
+      dq.oninput=debounce(()=>{
+        const q=dq.value.trim().toLowerCase(),pk=q.replace(/\D/g,'');
+        if(!q){res.innerHTML='';return;}
+        const hits=App.state.donors.filter(d=>d.name.toLowerCase().includes(q)||d.donorCode.toLowerCase().includes(q)||(pk.length>=3&&String(d.phone||'').replace(/\D/g,'').includes(pk))).slice(0,6);
+        res.innerHTML=hits.length?`<div class="results list">${hits.map(d=>`<div class="item" data-pick="${d.id}"><div><div class="t">${esc(d.name)}</div><div class="s">${esc(d.donorCode)} · ${esc(d.phone||'')}</div></div></div>`).join('')}</div>`:`<div class="results"><div class="empty" style="padding:.8rem">No matches — walk-in or register first.</div></div>`;
+        res.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>{ui.donorId=el.dataset.pick;drawDonor();});
+      });
+    }
+  };
+  drawDonor();
+  $('#purpose').onchange=()=>{$('#purpose-other').style.display=$('#purpose').value==='Other'?'block':'none';};
+  const doCollect=async()=>{
+    const p=parseMoney(ui.amount);
+    if(!p||p<=0){App.toast('Enter an amount greater than zero','warning');return;}
+    const run=async()=>{
+      const btn=$('#collect');btn.disabled=true;
+      try{
+        const fresh=await getStore('config');
+        const seq=Number(fresh.nextReceiptSeq)||1;
+        const receiptNo=`${fresh.receiptPrefix||'RCPT'}-${dateStamp()}-${pad(seq)}`;
+        const open=App.openTill();
+        const donor=ui.donorId?donorById(ui.donorId):null;
+        const purposeSel=$('#purpose').value;
+        const d={id:uid(),receiptNo,donorId:donor?.id??null,donorName:donor?.name??'Walk-in',amount:p,purpose:purposeSel==='Other'?($('#purpose-other').value.trim()||'Other'):purposeSel,paymentMode:app.querySelector('input[name="mode"]:checked').value,notes:$('#notes').value.trim(),cashier:fresh.cashierName||'Volunteer',tillSessionId:open?.id??null,createdAt:nowISO(),status:'active',voidReason:''};
+        fresh.nextReceiptSeq=seq+1;await setStore('config',fresh);App.state.config=fresh;
+        App.state.donations.push(d);await persistDonations();
+        App.syncBadges();App.toast(`Receipt ${receiptNo} saved`,'success');
+        ui.amount='';ui.donorId=null;
+        app.innerHTML=`<div class="card" style="max-width:620px;margin:2rem auto"><div class="bd center" style="padding:2rem">
+          <div style="font-size:3.5rem">✅</div><h3 style="margin:.5rem 0">Donation recorded</h3>
+          <div class="mono" style="font-size:1.2rem;font-weight:900">${esc(d.receiptNo)}</div>
+          <div style="font-size:1.8rem;font-weight:900;color:var(--green-3);margin:.5rem 0">${money(d.amount,cfg.currency)}</div>
+          <p class="muted">${esc(d.donorName)} · ${esc(d.paymentMode)} · ${esc(d.purpose)}</p>
+          ${open?'':'<div class="alert warn" style="margin:.75rem 0">Recorded without an open till.</div>'}
+          <div class="row" style="justify-content:center;margin-top:1rem">
+            <button class="btn primary lg" id="p-now">🖨 Print</button>
+            <button class="btn lg" id="p-prev">👁 Preview</button>
+            <button class="btn amber lg" id="p-next">➕ Next donation</button>
+          </div><p class="small muted" style="margin-top:1rem"><a href="#/donations">View all donations</a></p>
+        </div></div>`;
+        $('#p-now').onclick=()=>printDonation(d,{paper:cfg.paperSize,copies:1,scale:1,density:'normal',logo:true,link:cfg.enableQR,footer:true,cut:false});
+        $('#p-prev').onclick=()=>openReceiptPreview(d);
+        $('#p-next').onclick=()=>screenDonate();
+      }catch(e){console.error(e);App.toast('Could not save donation','danger');btn.disabled=false;}
+    };
+    if(!App.openTill()){
+      confirmModal('No till open','No till session is open. Record this donation anyway?',run,'Record anyway',false);
+    }else run();
+  };
+  $('#collect').onclick=doCollect;
+  const onKey=e=>{
+    if(App.state.route!=='donate'||!document.getElementById('pad'))return;
+    if(e.target.closest?.('textarea,select,button'))return;
+    if(e.target.closest?.('input')&&e.target.id!=='amt')return;
+    if(/^[0-9]$/.test(e.key)||e.key==='.'){press(e.key);e.preventDefault();}
+    else if(e.key==='Backspace'){press('back');e.preventDefault();}
+    else if(e.key==='Escape'){ui.amount='';upd();}
+    else if(e.key==='Enter'){e.preventDefault();doCollect();}
+  };
+  document.addEventListener('keydown',onKey);
+  window.addEventListener('hashchange',()=>document.removeEventListener('keydown',onKey),{once:true});
+  upd();
+}
+
+function donorForm(donor,onSaved){
+  const d=donor||{};
+  modal({title:donor?'Edit '+esc(d.donorCode):'Register donor',body:`
+    <div class="field"><label>Full name *</label><input id="f-name" required maxlength="80" value="${esc(d.name||'')}"></div>
+    <div class="grid cols-2"><div class="field"><label>Phone</label><input id="f-phone" type="tel" value="${esc(d.phone||'')}"></div>
+    <div class="field"><label>Email</label><input id="f-email" type="email" value="${esc(d.email||'')}"></div></div>
+    <div class="field"><label>Address</label><textarea id="f-address" rows="2">${esc(d.address||'')}</textarea></div>
+    <div class="field"><label>Notes</label><textarea id="f-notes" rows="2">${esc(d.notes||'')}</textarea></div>
+    <div id="dup" class="alert warn" style="display:none"></div>`,
+    footer:`<button class="btn ghost" data-cancel>Cancel</button><button class="btn primary" data-save>Save donor</button>`,
+    onMount(el,close){
+      el.querySelector('[data-cancel]').onclick=close;
+      let armed=false;
+      const saveBtn=el.querySelector('[data-save]');
+      el.querySelectorAll('input,textarea').forEach(i=>i.oninput=()=>{armed=false;saveBtn.textContent='Save donor';el.querySelector('#dup').style.display='none';});
+      saveBtn.onclick=async()=>{
+        const name=el.querySelector('#f-name').value.trim();
+        if(!name){App.toast('Name is required','warning');return;}
+        const vals={name,phone:el.querySelector('#f-phone').value.trim(),email:el.querySelector('#f-email').value.trim(),address:el.querySelector('#f-address').value.trim(),notes:el.querySelector('#f-notes').value.trim()};
+        if(!armed){
+          const pk=phoneKey(vals.phone),ek=emailKey(vals.email);
+          const dups=App.state.donors.filter(x=>x.id!==d.id&&((pk&&phoneKey(x.phone)===pk)||(ek&&emailKey(x.email)===ek)));
+          if(dups.length){armed=true;const dup=el.querySelector('#dup');dup.style.display='block';dup.innerHTML='<b>Possible duplicate:</b> '+dups.slice(0,3).map(x=>esc(x.name)+' ('+esc(x.donorCode)+')').join(', ')+'. Click Save again to override.';saveBtn.textContent='Save anyway';return;}
+        }
+        if(d.id){Object.assign(d,vals,{updatedAt:nowISO()});await persistDonors();App.toast('Donor updated','success');}
+        else{
+          const cfg=App.state.config,seq=Number(cfg.nextDonorSeq)||1;
+          const nd={id:uid(),donorCode:`DNR-${new Date().getFullYear()}-${pad(seq)}`,...vals,createdAt:nowISO()};
+          App.state.donors.push(nd);cfg.nextDonorSeq=seq+1;await persistDonors();await persistConfig();App.toast(`Donor ${nd.donorCode} registered`,'success');
+        }
+        close();App.syncBadges();onSaved?.();
+      };
+    }});
+}
+async function screenDonors(params){
+  if(params.id)return screenDonorHistory(params.id);
+  const q=App.ui.donors.q;
+  app.innerHTML=head('Donors',`${App.state.donors.length} registered`,`<button class="btn primary" id="add">👤 Add donor</button>`)+`
+  <div class="card"><div class="toolbar"><div class="field grow"><label>Search</label><input id="q" type="search" placeholder="Name, phone, code or email…" value="${esc(q)}"></div></div>
+  <div id="list"></div></div>`;
+  const list=app.querySelector('#list');
+  const draw=()=>{
+    const t=App.ui.donors.q.trim().toLowerCase(),pk=t.replace(/\D/g,'');
+    const rows=App.state.donors.filter(d=>!t||d.name.toLowerCase().includes(t)||d.donorCode.toLowerCase().includes(t)||(d.email||'').toLowerCase().includes(t)||(pk.length>=3&&String(d.phone||'').replace(/\D/g,'').includes(pk))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+    if(!App.state.donors.length){list.innerHTML=empty('👥','No donors yet.','<button class="btn primary" id="empty-add">Register first donor</button>');list.querySelector('#empty-add').onclick=()=>donorForm(null,draw);return;}
+    if(!rows.length){list.innerHTML=empty('🔎','No donors match your search.');return;}
+    list.innerHTML=`<div class="list">${rows.map(d=>{
+      const ds=App.state.donations.filter(x=>x.donorId===d.id&&x.status==='active');
+      const sum=ds.reduce((s,x)=>s+x.amount,0);
+      return `<div class="item" data-id="${d.id}"><div class="grow"><div class="t">${esc(d.name)} <span class="badge gray">${esc(d.donorCode)}</span></div><div class="s">${esc(d.phone||'—')} · ${ds.length} gifts · ${money(sum,App.state.config.currency)}</div></div><button class="btn sm ghost" data-edit="${d.id}">✏️</button><button class="btn sm ghost" data-del="${d.id}">🗑</button><span>›</span></div>`;
+    }).join('')}</div>`;
+    list.querySelectorAll('.item').forEach(el=>el.onclick=e=>{if(e.target.closest('button'))return;App.navigate('#/donors/'+el.dataset.id);});
+    list.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>donorForm(donorById(b.dataset.edit),draw));
+    list.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const d=donorById(b.dataset.del);confirmModal('Delete donor?',`Delete <b>${esc(d.name)}</b>? Past receipts keep the donor name snapshot.`,()=>deleteDonor(d.id).then(draw),'Delete');});
+  };
+  app.querySelector('#add').onclick=()=>donorForm(null,draw);
+  app.querySelector('#q').oninput=debounce(e=>{App.ui.donors.q=e.target.value;draw();});
+  draw();
+}
+async function screenDonorHistory(id){
+  const d=donorById(id);
+  if(!d){app.innerHTML=empty('👥','Donor not found.','<a class="btn" href="#/donors">Back to donors</a>');return;}
+  const mine=App.state.donations.filter(x=>x.donorId===id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const active=mine.filter(x=>x.status==='active');
+  const sum=active.reduce((s,x)=>s+x.amount,0);
+  app.innerHTML=`<a class="btn sm ghost" href="#/donors">← All donors</a>
+  <div class="card" style="margin-top:.75rem"><div class="bd">
+    <div class="row"><div class="grow"><h2>${esc(d.name)}</h2><span class="badge green">${esc(d.donorCode)}</span> <span class="small muted">since ${fmtDate(d.createdAt)}</span></div>
+    <button class="btn" id="edit">✏️ Edit</button><button class="btn danger" id="del">🗑 Delete</button></div>
+    <div class="hr"></div><div class="kv"><b>Phone</b><span>${esc(d.phone||'—')}</span><b>Email</b><span>${esc(d.email||'—')}</span><b>Address</b><span>${esc(d.address||'—')}</span><b>Notes</b><span>${esc(d.notes||'—')}</span></div>
+  </div></div>
+  <div class="grid cols-3" style="margin:1rem 0">
+    <div class="stat g"><div class="k">Total donated</div><div class="v">${money(sum,App.state.config.currency)}</div></div>
+    <div class="stat b"><div class="k">Active gifts</div><div class="v">${active.length}</div></div>
+    <div class="stat a"><div class="k">Last gift</div><div class="v" style="font-size:1.1rem">${fmtDate(active[0]?.createdAt)}</div></div>
+  </div>
+  <div class="card"><div class="hd">🧾 Donation history</div>
+  ${mine.length?`<div class="list">${mine.map(x=>`<div class="item" data-open="${x.id}"><div class="grow"><div class="t mono ${x.status==='void'?'strike':''}">${esc(x.receiptNo)}</div><div class="s">${fmtDT(x.createdAt)} · ${esc(x.purpose)} · ${esc(x.paymentMode)} ${x.status==='void'?'· VOID':''}</div></div><div class="amt ${x.status==='void'?'strike':''}">${money(x.amount,App.state.config.currency)}</div></div>`).join('')}</div>`:empty('🧾','No donations yet.','<a class="btn primary" href="#/donate">Record donation</a>')}
+  </div>`;
+  app.querySelector('#edit').onclick=()=>donorForm(d,()=>screenDonorHistory(id));
+  app.querySelector('#del').onclick=()=>confirmModal('Delete donor?',`Delete <b>${esc(d.name)}</b>?`,async()=>{await deleteDonor(id);App.navigate('#/donors');},'Delete');
+  app.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openDonationDrawer(el.dataset.open));
+}
+
+function openDonationDrawer(id){
+  const d=App.state.donations.find(x=>x.id===id);if(!d)return;
+  const donor=d.donorId?donorById(d.donorId):null;
+  const cfg=App.state.config;
+  const r=buildReceipt(d,cfg,donor,32,{logo:true,link:cfg.enableQR,footer:true});
+  drawer({title:'🧾 '+esc(d.receiptNo),body:`
+    <div class="row" style="margin-bottom:.75rem"><span class="badge ${d.status==='active'?'green':'red'}">${d.status.toUpperCase()}</span><span class="badge ${d.paymentMode==='Cash'?'green':'blue'}">${esc(d.paymentMode)}</span>${d.tillSessionId?`<span class="badge gray">Till ${esc(d.tillSessionId)}</span>`:''}</div>
+    <div class="kv"><b>Amount</b><span style="font-weight:900;font-size:1.2rem">${money2(d.amount,cfg.currency)}</span><b>Donor</b><span>${esc(d.donorName)}${donor?' · '+esc(donor.donorCode):''}</span><b>Purpose</b><span>${esc(d.purpose)}</span><b>Date</b><span>${fmtDT(d.createdAt)}</span><b>Cashier</b><span>${esc(d.cashier)}</span><b>Notes</b><span>${esc(d.notes||'—')}</span>${d.voidReason?`<b>Void reason</b><span>${esc(d.voidReason)}</span>`:''}</div>
+    <div class="hr"></div><div class="receipt-paper cols-32" style="--cols:32;--scale:.9;margin:0 auto">${r.html}<div class="receipt-tear"></div></div>`,
+    footer:`<button class="btn primary" data-print>🖨 Preview / print</button>${d.status==='active'?'<button class="btn danger" data-void>Void</button>':'<button class="btn blue" data-restore>Restore</button>'}<button class="btn ghost" data-del>🗑 Delete</button>`,
+    onMount(el,close){
+      el.querySelector('[data-print]').onclick=()=>openReceiptPreview(d);
+      el.querySelector('[data-void]')?.addEventListener('click',()=>{close();voidFlow([d.id]);});
+      el.querySelector('[data-restore]')?.addEventListener('click',async()=>{await restoreDonation(d.id);close();});
+      el.querySelector('[data-del]').onclick=()=>confirmModal('Delete receipt?',`Permanently delete <b>${esc(d.receiptNo)}</b>? You can undo from the toast.`,async()=>{await deleteDonation(d.id);close();},'Delete');
+    }});
+}
+function voidFlow(ids){
+  modal({title:'Void '+ids.length+' receipt(s)',body:`<div class="field"><label>Reason *</label><textarea id="vr" rows="3" placeholder="e.g. wrong amount entered"></textarea></div><div class="alert warn">Voided receipts stay in the audit trail but are excluded from all totals and Z-reports.</div>`,
+    footer:`<button class="btn ghost" data-cancel>Cancel</button><button class="btn danger" data-void>Void receipts</button>`,
+    onMount(el,close){
+      el.querySelector('[data-cancel]').onclick=close;
+      el.querySelector('[data-void]').onclick=async()=>{
+        const reason=el.querySelector('#vr').value.trim();
+        if(!reason){App.toast('A void reason is required','warning');return;}
+        close();
+        for(const id of ids)await voidDonation(id,reason);
+        App.ui.donations.selected.clear();App.refresh();
+      };
+    }});
+}
+function donationFilters(){return App.ui.donations;}
+function filteredDonations(){
+  const f=donationFilters();
+  let rows=App.state.donations.filter(d=>{
+    const k=dateKey(d.createdAt);
+    if(f.from&&k<f.from)return false;
+    if(f.to&&k>f.to)return false;
+    if(f.mode&&d.paymentMode!==f.mode)return false;
+    if(f.purpose&&d.purpose!==f.purpose)return false;
+    if(f.status&&d.status!==f.status)return false;
+    if(f.q){const t=f.q.toLowerCase();if(!(d.donorName||'').toLowerCase().includes(t)&&!(d.receiptNo||'').toLowerCase().includes(t)&&!(d.purpose||'').toLowerCase().includes(t))return false;}
+    return true;
+  });
+  const dir=f.dir==='asc'?1:-1;
+  rows.sort((a,b)=>{
+    if(f.sort==='amount')return (a.amount-b.amount)*dir;
+    if(f.sort==='donor')return a.donorName.localeCompare(b.donorName)*dir;
+    if(f.sort==='receipt')return a.receiptNo.localeCompare(b.receiptNo)*dir;
+    return a.createdAt.localeCompare(b.createdAt)*dir;
+  });
+  return rows;
+}
+function csvFor(rows){
+  const head=['receiptNo','date','donorName','purpose','paymentMode','amount','currency','status','voidReason','cashier','tillSessionId'];
+  const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+  return head.join(',')+'\n'+rows.map(d=>[d.receiptNo,d.createdAt,d.donorName,d.purpose,d.paymentMode,(d.amount/100).toFixed(2),App.state.config.currency,d.status,d.voidReason,d.cashier,d.tillSessionId].map(q).join(',')).join('\n');
+}
+async function screenDonations(){
+  const f=donationFilters();
+  const purposes=[...new Set(App.state.donations.map(d=>d.purpose).filter(Boolean))].sort();
+  const views=App.state.config.savedViews||[];
+  app.innerHTML=head('Donations','Search, filter, sort, bulk-void, export',`<a class="btn primary" href="#/donate">➕ New</a><button class="btn" id="csv">⬇ CSV</button>`)+`
+  <div class="chips" style="margin-bottom:.75rem">
+    <span class="small muted" style="align-self:center">Saved views:</span>
+    ${views.map((v,i)=>`<span class="chip" data-view="${i}">${esc(v.name)} <button data-delview="${i}" aria-label="Delete view">✕</button></span>`).join('')}
+    <button class="chip" id="save-view">＋ Save current view</button>
+  </div>
+  <div class="card"><div class="toolbar">
+    <div class="field grow"><label>Search</label><input id="q" type="search" value="${esc(f.q)}" placeholder="Donor, receipt, purpose…"></div>
+    <div class="field"><label>From</label><input id="from" type="date" value="${f.from}"></div>
+    <div class="field"><label>To</label><input id="to" type="date" value="${f.to}"></div>
+    <div class="field"><label>Mode</label><select id="mode"><option value="">All</option><option ${f.mode==='Cash'?'selected':''}>Cash</option><option ${f.mode==='Cheque'?'selected':''}>Cheque</option></select></div>
+    <div class="field"><label>Purpose</label><select id="purpose"><option value="">All</option>${purposes.map(p=>`<option ${f.purpose===p?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
+    <div class="field"><label>Status</label><select id="status"><option value="">All</option><option value="active" ${f.status==='active'?'selected':''}>Active</option><option value="void" ${f.status==='void'?'selected':''}>Void</option></select></div>
+    <button class="btn sm ghost" id="reset">Reset</button>
+  </div>
+  <div id="bulk"></div><div id="summary" class="small" style="padding:.5rem .9rem"></div>
+  <div class="tablewrap"><table><thead><tr>
+    <th style="width:34px"><input type="checkbox" id="selall" style="width:auto" aria-label="Select all"></th>
+    <th data-sort="receipt">Receipt ${f.sort==='receipt'?(f.dir==='asc'?'▲':'▼'):''}</th>
+    <th data-sort="date">Date ${f.sort==='date'?(f.dir==='asc'?'▲':'▼'):''}</th>
+    <th data-sort="donor">Donor ${f.sort==='donor'?(f.dir==='asc'?'▲':'▼'):''}</th>
+    <th>Purpose</th><th>Mode</th>
+    <th data-sort="amount" class="right">Amount ${f.sort==='amount'?(f.dir==='asc'?'▲':'▼'):''}</th>
+    <th>Status</th><th></th>
+  </tr></thead><tbody id="rows"></tbody></table></div></div>`;
+  const $=s=>app.querySelector(s);
+  const draw=()=>{
+    const rows=filteredDonations();
+    const active=rows.filter(d=>d.status==='active');
+    const sum=active.reduce((s,d)=>s+d.amount,0);
+    $('#summary').innerHTML=`<span class="badge green">${active.length} active</span> <span class="badge red">${rows.length-active.length} void</span> · Filtered total <b>${money(sum,App.state.config.currency)}</b> <span class="muted">(void excluded)</span>`;
+    const sel=f.selected;
+    $('#bulk').innerHTML=sel.size?`<div class="bulkbar"><b>${sel.size} selected</b><button class="btn sm danger" id="b-void">Void selected</button><button class="btn sm blue" id="b-csv">Export selected CSV</button><button class="btn sm ghost" id="b-clear" style="color:#fff;border-color:rgba(255,255,255,.4)">Clear</button></div>`:'';
+    $('#b-void')?.addEventListener('click',()=>voidFlow([...sel]));
+    $('#b-csv')?.addEventListener('click',()=>{download(csvFor(App.state.donations.filter(d=>sel.has(d.id))),`donations-selected-${stampFile()}.csv`,'text/csv');App.toast('Selected receipts exported','success');});
+    $('#b-clear')?.addEventListener('click',()=>{sel.clear();draw();});
+    $('#selall').checked=rows.length>0&&rows.every(d=>sel.has(d.id));
+    if(!App.state.donations.length){$('#rows').innerHTML=`<tr><td colspan="9">${empty('🧾','No donations yet.','<a class="btn primary" href="#/donate">Record first donation</a>')}</td></tr>`;return;}
+    if(!rows.length){$('#rows').innerHTML=`<tr><td colspan="9">${empty('🔎','No receipts match the current filters.')}</td></tr>`;return;}
+    $('#rows').innerHTML=rows.map(d=>`<tr class="${sel.has(d.id)?'sel':''} ${d.status==='void'?'void':''}" data-id="${d.id}">
+      <td><input type="checkbox" data-sel="${d.id}" ${sel.has(d.id)?'checked':''} style="width:auto" aria-label="Select ${esc(d.receiptNo)}"></td>
+      <td class="mono ${d.status==='void'?'strike':''}">${esc(d.receiptNo)}</td>
+      <td class="small">${fmtDT(d.createdAt)}</td><td>${esc(d.donorName)}</td><td>${esc(d.purpose)}</td>
+      <td><span class="badge ${d.paymentMode==='Cash'?'green':'blue'}">${esc(d.paymentMode)}</span></td>
+      <td class="right ${d.status==='void'?'strike':''}" style="font-weight:800">${money(d.amount,App.state.config.currency)}</td>
+      <td>${d.status==='active'?'<span class="badge green">Active</span>':'<span class="badge red" title="'+esc(d.voidReason)+'">Void</span>'}</td>
+      <td class="right"><button class="btn sm icon" data-print="${d.id}" title="Reprint">🖨</button>${d.status==='active'?`<button class="btn sm icon" data-void="${d.id}" title="Void">✕</button>`:`<button class="btn sm icon" data-restore="${d.id}" title="Restore">↺</button>`}</td>
+    </tr>`).join('');
+    $('#rows').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=e=>{if(e.target.closest('button,input'))return;openDonationDrawer(tr.dataset.id);});
+    $('#rows').querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?sel.add(c.dataset.sel):sel.delete(c.dataset.sel);draw();});
+    $('#rows').querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>openReceiptPreview(App.state.donations.find(d=>d.id===b.dataset.print)));
+    $('#rows').querySelectorAll('[data-void]').forEach(b=>b.onclick=()=>voidFlow([b.dataset.void]));
+    $('#rows').querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>restoreDonation(b.dataset.restore));
+  };
+  $('#selall').onchange=e=>{const rows=filteredDonations();rows.forEach(d=>e.target.checked?f.selected.add(d.id):f.selected.delete(d.id));draw();};
+  app.querySelectorAll('th[data-sort]').forEach(th=>th.onclick=()=>{const s=th.dataset.sort;if(f.sort===s)f.dir=f.dir==='asc'?'desc':'asc';else{f.sort=s;f.dir='desc';}screenDonations();});
+  $('#q').oninput=debounce(e=>{f.q=e.target.value;draw();});
+  ['from','to','mode','purpose','status'].forEach(k=>$('#'+k).onchange=e=>{f[k]=e.target.value;draw();});
+  $('#reset').onclick=()=>{Object.assign(f,{q:'',from:'',to:'',mode:'',purpose:'',status:''});f.selected.clear();screenDonations();};
+  $('#csv').onclick=()=>{download(csvFor(filteredDonations()),`donations-${stampFile()}.csv`,'text/csv');App.toast('CSV exported','success');};
+  $('#save-view').onclick=()=>modal({title:'Save current view',body:`<div class="field"><label>View name</label><input id="vn" placeholder="e.g. Today cash"></div>`,footer:`<button class="btn ghost" data-c>Cancel</button><button class="btn primary" data-s>Save view</button>`,onMount(el,close){
+    el.querySelector('[data-c]').onclick=close;
+    el.querySelector('[data-s]').onclick=async()=>{const name=el.querySelector('#vn').value.trim();if(!name)return App.toast('Name required','warning');
+      const {q,from,to,mode,purpose,status,sort,dir}=f;
+      App.state.config.savedViews=[...(App.state.config.savedViews||[]),{name,filters:{q,from,to,mode,purpose,status,sort,dir}}];
+      await persistConfig();close();screenDonations();App.toast('View saved','success');};
+  }});
+  app.querySelectorAll('[data-view]').forEach(c=>c.onclick=e=>{if(e.target.closest('[data-delview]'))return;const v=views[Number(c.dataset.view)];Object.assign(f,v.filters);f.selected.clear();screenDonations();});
+  app.querySelectorAll('[data-delview]').forEach(b=>b.onclick=async e=>{e.stopPropagation();App.state.config.savedViews.splice(Number(b.dataset.delview),1);await persistConfig();screenDonations();});
+  draw();
+}
+
+async function screenTill(){
+  const cfg=App.state.config,t=App.openTill();
+  const closed=[...App.state.tillSessions.filter(s=>s.status==='closed')].sort((a,b)=>(b.closedAt||'').localeCompare(a.closedAt||''));
+  if(!t){
+    app.innerHTML=head('Till Register','Open a session to start collecting cash',`<span class="badge amber">No till open</span>`)+`
+    <div class="grid cols-2"><div class="card"><div class="hd">🔓 Open till</div><div class="bd">
+      <div class="field"><label>Cashier name</label><input id="cashier" value="${esc(cfg.cashierName||'')}"></div>
+      <div class="field"><label>Opening cash (${esc(cfg.currency)})</label><input id="opening" inputmode="decimal" placeholder="500"></div>
+      <button class="btn primary lg block" id="open">Open till session</button>
+    </div></div>
+    <div class="card"><div class="hd">📚 Closed sessions</div>${closed.length?`<div class="list">${closed.map(zRow).join('')}</div>`:empty('📚','No closed sessions yet.')}</div></div>`;
+    app.querySelector('#open').onclick=async()=>{
+      const cashier=app.querySelector('#cashier').value.trim()||'Volunteer';
+      const opening=parseMoney(app.querySelector('#opening').value);
+      if(opening==null||opening<0)return App.toast('Enter a valid opening cash amount','warning');
+      const s={id:'till-'+Date.now().toString(36),openedBy:cashier,openedAt:nowISO(),openingCash:opening,cashIn:0,cashOut:0,closedBy:null,closedAt:null,expectedClosingCash:null,actualClosingCash:null,variance:null,status:'open',transactions:[]};
+      App.state.tillSessions.push(s);cfg.cashierName=cashier;await persistTills();await persistConfig();App.syncBadges();App.toast('Till opened','success');screenTill();
+    };
+    bindZ();return;
+  }
+  const st=sessionTotals(t.id);
+  const expected=t.openingCash+t.cashIn-t.cashOut+st.cash;
+  app.innerHTML=head('Till Register',`Open since ${fmtDT(t.openedAt)} · ${esc(t.openedBy)}`,`<span class="badge green">Open</span>`)+`
+  <div class="grid cols-4" style="margin-bottom:1rem">
+    <div class="stat g"><div class="k">Cash collected</div><div class="v">${money(st.cash,cfg.currency)}</div><div class="s">${st.count} active receipts</div></div>
+    <div class="stat b"><div class="k">Cheque collected</div><div class="v">${money(st.cheque,cfg.currency)}</div><div class="s">Not in drawer</div></div>
+    <div class="stat a"><div class="k">Expected drawer</div><div class="v">${money(expected,cfg.currency)}</div><div class="s">Opening + in − out + cash sales</div></div>
+    <div class="stat m"><div class="k">Manual moves</div><div class="v">${money(t.cashIn,cfg.currency)} / ${money(t.cashOut,cfg.currency)}</div><div class="s">In / Out</div></div>
+  </div>
+  <div class="grid cols-2">
+    <div class="card"><div class="hd">💸 Cash movements</div><div class="bd">
+      <div class="row"><button class="btn primary grow" id="cash-in">＋ Cash in</button><button class="btn amber grow" id="cash-out">− Cash out</button></div>
+      <div class="hr"></div>
+      <div class="list" style="border:1px solid var(--line);border-radius:12px;overflow:hidden">
+        ${t.transactions.length?t.transactions.map(tr=>`<div class="item" style="cursor:default"><span class="badge ${tr.type==='in'?'green':'amber'}">${tr.type.toUpperCase()}</span><div class="grow"><div class="t">${esc(tr.reason)}</div><div class="s">${fmtDT(tr.at)}</div></div><div class="amt">${money(tr.amount,cfg.currency)}</div></div>`).join(''):'<div class="empty" style="padding:1rem">No manual movements yet.</div>'}
+      </div>
+    </div><div class="ft"><button class="btn danger block" id="close-till">🔒 Close till &amp; Z-report</button></div></div>
+    <div class="card"><div class="hd">🧾 Session receipts</div>
+      ${st.count?`<div class="list">${App.state.donations.filter(d=>d.tillSessionId===t.id&&d.status==='active').sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(d=>`<div class="item" data-open="${d.id}"><div class="grow"><div class="t mono">${esc(d.receiptNo)}</div><div class="s">${esc(d.donorName)} · ${esc(d.paymentMode)}</div></div><div class="amt">${money(d.amount,cfg.currency)}</div></div>`).join('')}</div>`:empty('🧾','No receipts attached yet.','<a class="btn primary" href="#/donate">Collect donation</a>')}
+    </div>
+  </div>
+  <div class="card" style="margin-top:1rem"><div class="hd">📚 Closed sessions</div>${closed.length?`<div class="list">${closed.map(zRow).join('')}</div>`:empty('📚','No closed sessions yet.')}</div>`;
+  const move=type=>modal({title:type==='in'?'Cash in':'Cash out',body:`<div class="field"><label>Amount (${esc(cfg.currency)})</label><input id="mv-amt" inputmode="decimal"></div><div class="field"><label>Reason *</label><input id="mv-reason" placeholder="${type==='in'?'Float top-up':'Supplies / expense'}"></div>`,
+    footer:`<button class="btn ghost" data-c>Cancel</button><button class="btn primary" data-s>Save</button>`,onMount(el,close){
+      el.querySelector('[data-c]').onclick=close;
+      el.querySelector('[data-s]').onclick=async()=>{
+        const amt=parseMoney(el.querySelector('#mv-amt').value),reason=el.querySelector('#mv-reason').value.trim();
+        if(!amt||amt<=0)return App.toast('Enter a valid amount','warning');
+        if(!reason)return App.toast('Reason required','warning');
+        t.transactions.push({type,amount:amt,reason,at:nowISO()});
+        if(type==='in')t.cashIn+=amt;else t.cashOut+=amt;
+        await persistTills();close();App.toast('Cash movement saved','success');screenTill();
+      };
+    }});
+  app.querySelector('#cash-in').onclick=()=>move('in');
+  app.querySelector('#cash-out').onclick=()=>move('out');
+  app.querySelector('#close-till').onclick=()=>modal({title:'Close till — count drawer',body:`
+    <div class="kv" style="margin-bottom:.75rem"><b>Opening</b><span>${money2(t.openingCash,cfg.currency)}</span><b>Cash sales</b><span>${money2(st.cash,cfg.currency)}</span><b>Cash in</b><span>${money2(t.cashIn,cfg.currency)}</span><b>Cash out</b><span>${money2(t.cashOut,cfg.currency)}</span><b>Expected</b><span style="font-weight:900">${money2(expected,cfg.currency)}</span></div>
+    <div class="field"><label>Actual counted cash (${esc(cfg.currency)})</label><input id="actual" inputmode="decimal" placeholder="${(expected/100).toFixed(2)}"></div><div id="variance" class="alert info">Variance will appear here.</div>`,
+    footer:`<button class="btn ghost" data-c>Cancel</button><button class="btn danger" data-close>Close till</button>`,onMount(el,close){
+      const act=el.querySelector('#actual'),v=el.querySelector('#variance');
+      act.oninput=()=>{const p=parseMoney(act.value);if(p==null){v.className='alert info';v.textContent='Variance will appear here.';return;}const diff=p-expected;v.className='alert '+(diff===0?'ok':'warn');v.textContent=`Variance: ${money2(diff,cfg.currency)} ${diff===0?'— balanced':'— recount recommended'}`;};
+      el.querySelector('[data-c]').onclick=close;
+      el.querySelector('[data-close]').onclick=async()=>{
+        const p=parseMoney(act.value);if(p==null)return App.toast('Enter the counted cash amount','warning');
+        t.status='closed';t.closedBy=cfg.cashierName||t.openedBy;t.closedAt=nowISO();t.expectedClosingCash=expected;t.actualClosingCash=p;t.variance=p-expected;
+        await persistTills();close();App.syncBadges();App.toast('Till closed — Z-report ready','success');screenTill();
+        setTimeout(()=>openZReport(t.id),150);
+      };
+    }});
+  app.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openDonationDrawer(el.dataset.open));
+  bindZ();
+}
+function zRow(s){
+  return `<div class="item" data-z="${s.id}"><div class="grow"><div class="t">${fmtDate(s.openedAt)} · ${esc(s.openedBy)}</div><div class="s">Closed ${fmtDT(s.closedAt)} · variance ${money(s.variance||0,App.state.config.currency)}</div></div><span class="badge ${s.variance===0?'green':'amber'}">${s.variance===0?'Balanced':'Variance'}</span><span>›</span></div>`;
+}
+function bindZ(){app.querySelectorAll('[data-z]').forEach(el=>el.onclick=()=>openZReport(el.dataset.z));}
+function openZReport(id){
+  const s=App.state.tillSessions.find(x=>x.id===id);if(!s)return;
+  const cfg=App.state.config,cols=cfg.paperSize==='80'?48:32;
+  const r=buildZReport(s,cfg,cols);
+  const st=sessionTotals(s.id);
+  drawer({title:'📚 Z-report · '+fmtDate(s.openedAt),body:`
+    <div class="row" style="margin-bottom:.75rem"><span class="badge ${s.variance===0?'green':'amber'}">${s.variance===0?'Balanced':'Variance '+money(s.variance,cfg.currency)}</span><span class="badge gray">${esc(s.id)}</span></div>
+    <div class="kv"><b>Opened</b><span>${fmtDT(s.openedAt)} · ${esc(s.openedBy)}</span><b>Closed</b><span>${fmtDT(s.closedAt)} · ${esc(s.closedBy||'')}</span><b>Opening</b><span>${money2(s.openingCash,cfg.currency)}</span><b>Cash sales</b><span>${money2(st.cash,cfg.currency)}</span><b>Cheques</b><span>${money2(st.cheque,cfg.currency)}</span><b>Cash in / out</b><span>${money2(s.cashIn,cfg.currency)} / ${money2(s.cashOut,cfg.currency)}</span><b>Expected</b><span>${money2(s.expectedClosingCash,cfg.currency)}</span><b>Counted</b><span>${money2(s.actualClosingCash,cfg.currency)}</span><b>Variance</b><span style="font-weight:900">${money2(s.variance,cfg.currency)}</span></div>
+    <div class="hr"></div><div class="receipt-paper cols-${cols}" style="--cols:${cols};--scale:.9;margin:0 auto">${r.html}<div class="receipt-tear"></div></div>`,
+    footer:`<button class="btn primary" data-p>🖨 Print Z-report</button>`,
+    onMount(el){el.querySelector('[data-p]').onclick=()=>printSession(s,{paper:cfg.paperSize,copies:1,scale:1,density:'normal',cut:false});}});
+}
+
+async function screenSettings(){
+  const cfg=App.state.config;
+  const cur=['PKR','USD','EUR','GBP','AED','SAR','INR','BDT','CAD','AUD'];
+  const currencies=cur.includes(cfg.currency)?cur:[cfg.currency,...cur];
+  app.innerHTML=head('Settings','Organisation, receipts, data tools')+`
+  <div class="grid cols-2">
+    <div class="card"><div class="hd">🏢 Organisation</div><div class="bd">
+      <div class="field"><label>Organisation name *</label><input id="s-org" value="${esc(cfg.orgName)}"></div>
+      <div class="grid cols-2"><div class="field"><label>Registration #</label><input id="s-reg" value="${esc(cfg.regNo)}"></div><div class="field"><label>Phone</label><input id="s-phone" value="${esc(cfg.phone)}"></div></div>
+      <div class="field"><label>Address</label><textarea id="s-address" rows="2">${esc(cfg.address)}</textarea></div>
+      <div class="field"><label>Logo (image ≤ 300 KB)</label><div class="row"><button class="btn sm" id="logo-pick">Upload logo</button><button class="btn sm ghost" id="logo-remove">Remove</button>${cfg.logoDataUrl?`<img src="${cfg.logoDataUrl}" alt="logo" style="max-height:44px;border:1px solid var(--line);border-radius:8px">`:'<span class="small muted">No logo</span>'}</div></div>
+    </div></div>
+    <div class="card"><div class="hd">🧾 Receipts &amp; POS</div><div class="bd">
+      <div class="grid cols-2"><div class="field"><label>Currency</label><select id="s-cur">${currencies.map(c=>`<option ${c===cfg.currency?'selected':''}>${c}</option>`).join('')}</select></div><div class="field"><label>Default cashier</label><input id="s-cashier" value="${esc(cfg.cashierName)}"></div></div>
+      <div class="field"><label>Thermal paper</label><div class="seg" id="s-paper"><button data-v="58" class="${cfg.paperSize!=='80'?'on':''}">58 mm · 32 cols</button><button data-v="80" class="${cfg.paperSize==='80'?'on':''}">80 mm · 48 cols</button></div></div>
+      <div class="field"><label>Receipt prefix</label><input id="s-prefix" value="${esc(cfg.receiptPrefix)}" maxlength="10"><div class="small muted">Format: ${esc(cfg.receiptPrefix)}-YYYYMMDD-0001</div></div>
+      <div class="field"><label>Footer text</label><textarea id="s-footer" rows="2">${esc(cfg.footerText)}</textarea></div>
+      <div class="field row"><label style="margin:0">Print verification link</label><span class="switch"><input type="checkbox" id="s-qr" ${cfg.enableQR?'checked':''}><i></i></span></div>
+      <div class="field"><label>Verification base URL</label><input id="s-qrbase" value="${esc(cfg.qrBaseUrl)}" ${cfg.enableQR?'':'disabled'}></div>
+      <button class="btn primary block" id="save">Save settings</button>
+    </div></div>
+  </div>
+  <div class="card" style="margin-top:1rem"><div class="hd">💾 Data &amp; backup</div><div class="bd">
+    <p class="small muted">Stored offline via ${storageMode} · ${App.state.donors.length} donors · ${App.state.donations.length} donations · ${App.state.tillSessions.length} till sessions · next donor #${cfg.nextDonorSeq} · next receipt #${cfg.nextReceiptSeq}</p>
+    <div class="row">
+      <button class="btn primary" id="backup">⬇ Backup JSON</button>
+      <button class="btn" id="restore">⬆ Restore JSON</button>
+      <button class="btn blue" id="export-all">⬇ Export donations CSV</button>
+      <button class="btn ghost" id="reseed">↺ Reset demo data</button>
+      <button class="btn danger" id="wipe">🗑 Wipe all data</button>
+    </div>
+    <div class="hr"></div>
+    <p class="small muted" style="margin:0">Install: use the browser menu “Install app” / “Add to Home Screen”. PWA caching requires HTTPS or localhost; the page itself also works opened directly as a file.</p>
+  </div></div>`;
+  const $=s=>app.querySelector(s);
+  let paper=cfg.paperSize;
+  $('#s-paper').onclick=e=>{const b=e.target.closest('button');if(!b)return;paper=b.dataset.v;app.querySelectorAll('#s-paper button').forEach(x=>x.classList.toggle('on',x===b));};
+  $('#s-qr').onchange=e=>$('#s-qrbase').disabled=!e.target.checked;
+  $('#logo-pick').onclick=()=>document.getElementById('logo-file').click();
+  $('#logo-remove').onclick=async()=>{cfg.logoDataUrl='';await persistConfig();screenSettings();};
+  $('#save').onclick=async()=>{
+    const org=$('#s-org').value.trim();if(!org)return App.toast('Organisation name required','warning');
+    const prefix=$('#s-prefix').value.trim().toUpperCase();
+    if(!/^[A-Z0-9-]{1,10}$/.test(prefix))return App.toast('Prefix: 1–10 letters, digits or dashes','warning');
+    Object.assign(cfg,{orgName:org,regNo:$('#s-reg').value.trim(),phone:$('#s-phone').value.trim(),address:$('#s-address').value.trim(),currency:$('#s-cur').value,cashierName:$('#s-cashier').value.trim()||'Volunteer',paperSize:paper,receiptPrefix:prefix,footerText:$('#s-footer').value.trim(),enableQR:$('#s-qr').checked,qrBaseUrl:$('#s-qrbase').value.trim()});
+    await persistConfig();applyPaperSize(paper);App.syncBadges();App.toast('Settings saved','success');screenSettings();
+  };
+  $('#backup').onclick=async()=>{
+    const data={config:cfg,donors:App.state.donors,donations:App.state.donations,tillSessions:App.state.tillSessions};
+    download(JSON.stringify({app:'DonationPOS',schema:2,exportedAt:nowISO(),counts:{donors:data.donors.length,donations:data.donations.length,tillSessions:data.tillSessions.length},data},null,2),`donationpos-backup-${stampFile()}.json`);
+    App.toast('Backup downloaded','success');
+  };
+  $('#restore').onclick=()=>document.getElementById('restore-file').click();
+  $('#export-all').onclick=()=>{download(csvFor(App.state.donations),`donations-all-${stampFile()}.csv`,'text/csv');App.toast('CSV exported','success');};
+  $('#reseed').onclick=()=>confirmModal('Reset demo data?','Replace everything with the seeded demo dataset?',async()=>{
+    const s=seedData();for(const k of ['config','donors','donations','tillSessions'])await setStore(k,s[k]);
+    Object.assign(App.state,s);applyPaperSize(s.config.paperSize);App.syncBadges();App.toast('Demo data restored','success');screenSettings();
+  },'Reset',false);
+  $('#wipe').onclick=()=>modal({title:'Wipe all data?',body:`<p>This deletes config, donors, donations and till sessions from this device.</p><div class="field"><label>Type WIPE to confirm</label><input id="wipe-input" autocomplete="off"></div>`,
+    footer:`<button class="btn ghost" data-c>Cancel</button><button class="btn danger" data-w disabled>Wipe everything</button>`,onMount(el,close){
+      const inp=el.querySelector('#wipe-input'),btn=el.querySelector('[data-w]');
+      inp.oninput=()=>btn.disabled=inp.value.trim()!=='WIPE';
+      el.querySelector('[data-c]').onclick=close;
+      btn.onclick=async()=>{for(const k of ['config','donors','donations','tillSessions'])await localforage.removeItem(k);cache.clear();
+        const s=seedData();for(const k of ['config','donors','donations','tillSessions'])await setStore(k,s[k]);
+        Object.assign(App.state,s);close();App.syncBadges();App.toast('Database reset to fresh demo','warning');screenSettings();};
+    }});
+}
+document.getElementById('logo-file').addEventListener('change',async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  if(!file.type.startsWith('image/'))return App.toast('Choose an image file','warning');
+  if(file.size>300*1024)return App.toast('Logo too large (max 300 KB)','warning');
+  const reader=new FileReader();
+  reader.onload=async()=>{App.state.config.logoDataUrl=String(reader.result);await persistConfig();App.toast('Logo updated — save settings to keep other fields','success');screenSettings();};
+  reader.readAsDataURL(file);
+});
+document.getElementById('restore-file').addEventListener('change',async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  let obj;try{obj=JSON.parse(await file.text());}catch(_){return App.toast('Invalid JSON file','danger');}
+  const data=obj?.data??obj;
+  if(!data||typeof data!=='object'||!data.config||!Array.isArray(data.donors)||!Array.isArray(data.donations)||!Array.isArray(data.tillSessions))return App.toast('Not a valid DonationPOS backup','danger');
+  if(data.donors.some(d=>!d.id||!d.name)||data.donations.some(d=>!d.id||!Number.isFinite(Number(d.amount))))return App.toast('Backup contains invalid records','danger');
+  modal({title:'Restore backup?',body:`<p>Backup contains <b>${data.donors.length}</b> donors, <b>${data.donations.length}</b> donations, <b>${data.tillSessions.length}</b> till sessions.</p><div class="alert danger">This overwrites all current data on this device.</div>`,
+    footer:`<button class="btn ghost" data-c>Cancel</button><button class="btn danger" data-r>Overwrite &amp; restore</button>`,onMount(el,close){
+      el.querySelector('[data-c]').onclick=close;
+      el.querySelector('[data-r]').onclick=async()=>{
+        data.config.nextDonorSeq=Math.max(1,parseInt(data.config.nextDonorSeq,10)||1);
+        data.config.nextReceiptSeq=Math.max(1,parseInt(data.config.nextReceiptSeq,10)||1);
+        data.donations=data.donations.map(d=>({...d,amount:Math.round(Number(d.amount))}));
+        for(const k of ['config','donors','donations','tillSessions'])await setStore(k,data[k]);
+        Object.assign(App.state,{config:data.config,donors:data.donors,donations:data.donations,tillSessions:data.tillSessions});
+        applyPaperSize(data.config.paperSize);close();App.syncBadges();App.toast('Backup restored','success');App.refresh();
+      };
+    }});
+});
+
+/* ============================================================
+   Router + boot
+   ============================================================ */
+const routes={dashboard:screenDashboard,donate:screenDonate,donors:screenDonors,donations:screenDonations,till:screenTill,settings:screenSettings};
+function parseHash(){
+  const raw=(location.hash||'#/dashboard').slice(1);
+  const [path,query]=raw.split('?');
+  const seg=path.split('/').filter(Boolean);
+  const base=seg[0]||'dashboard';
+  const params={};if(seg[1])params.id=decodeURIComponent(seg[1]);
+  if(query)for(const [k,v] of new URLSearchParams(query))params[k]=v;
+  return {base,params};
+}
+async function router(){
+  const {base,params}=parseHash();
+  const route=routes[base]?base:'dashboard';
+  App.state.route=route;
+  document.getElementById('drawer-root').innerHTML='';
+  document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===route));
+  document.getElementById('footer-status').textContent=route[0].toUpperCase()+route.slice(1);
+  app.innerHTML='<div class="empty"><div class="big">⏳</div>Loading…</div>';
+  try{await routes[route](params);app.focus({preventScroll:true});}
+  catch(e){console.error(e);app.innerHTML=`<div class="alert danger"><b>Screen failed to load.</b><br>${esc(e.message)}</div>`;}
+}
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;document.getElementById('install-btn').hidden=false;});
+document.getElementById('install-btn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;document.getElementById('install-btn').hidden=true;};
+window.addEventListener('appinstalled',()=>{document.getElementById('install-btn').hidden=true;App.toast('App installed','success');});
+window.addEventListener('online',()=>App.syncBadges());
+window.addEventListener('offline',()=>App.syncBadges());
+window.addEventListener('hashchange',router);
+(async function boot(){
+  try{
+    const s=await initData();
+    Object.assign(App.state,s);
+    applyPaperSize(s.config.paperSize);
+    document.getElementById('rail-version').textContent='v'+App.version;
+    App.syncBadges();
+    router();
+    if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
+      navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('SW registration failed',e));
+    }
+  }catch(e){
+    console.error(e);
+    app.innerHTML=`<div class="alert danger"><b>Initialization failed.</b><br>${esc(e.message)}</div>`;
+  }
+})();
+</script>
+</body>
+</html>
